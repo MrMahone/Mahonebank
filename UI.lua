@@ -15,7 +15,11 @@ local GAP = 4
 local DROP_COLS = 6
 local MIN_BANK_WIDTH = 300 -- Platz für Stand und Frei-Anzeige im Kopf
 local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_10_Blue"
-local SECTION_ICONS = { toBank = "Interface\\Icons\\INV_Box_02", toBags = "Interface\\Icons\\INV_Misc_Bag_08" }
+local BANK_ICON = "Interface\\Icons\\INV_Box_02"
+local BAGS_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+local HEAD_ICON = 18
+-- Pfeil als Textur, die WoW-Schriften haben kein "→"; erster Pfad, den der Client kennt
+local ARROW_TEXTURES = { "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", "Interface\\ChatFrame\\ChatFrameExpandArrow" }
 local CHECK_ICON = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local EMPTY_ATLAS = "bags-item-slot64"
 local EMPTY_TEXTURE = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
@@ -191,18 +195,61 @@ local function AcceptCursorItem()
 	UI.Refresh()
 end
 
-local function MakeSection(dir, label, hint)
-	local sec = { dir = dir, acceptsDrop = dir == "toBank", buttons = {} }
-	sec.icon = drop:CreateTexture(nil, "ARTWORK")
-	sec.icon:SetSize(16, 16)
-	sec.icon:SetTexture(SECTION_ICONS[dir])
-	sec.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+local function HeadIcon(path)
+	local tex = drop:CreateTexture(nil, "ARTWORK")
+	tex:SetSize(HEAD_ICON, HEAD_ICON)
+	tex:SetTexture(path)
+	tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	return tex
+end
+
+-- Pfeil nach rechts, für links gespiegelt
+local function HeadArrow(pointsLeft)
+	local tex = drop:CreateTexture(nil, "ARTWORK")
+	tex:SetSize(HEAD_ICON, HEAD_ICON)
+	for _, path in ipairs(ARROW_TEXTURES) do
+		tex:SetTexture(path)
+		if (tex.GetTextureFileID and tex:GetTextureFileID()) or tex:GetTexture() then
+			break
+		end
+	end
+	if pointsLeft then
+		tex:SetTexCoord(0.85, 0.15, 0.15, 0.85)
+	else
+		tex:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+	end
+	return tex
+end
+
+-- Kopfzeile: Bank links, Tasche rechts, der Pfeil zeigt die Richtung.
+-- side "LEFT": [Bank][→][Tasche] Text, linksbündig; "RIGHT": Text [Bank][←][Tasche], rechtsbündig
+local function MakeSection(dir, label, hint, side)
+	local sec = { dir = dir, side = side, acceptsDrop = dir == "toBank", buttons = {} }
+	sec.bankIcon = HeadIcon(BANK_ICON)
+	sec.arrow = HeadArrow(side == "RIGHT")
+	sec.bagsIcon = HeadIcon(BAGS_ICON)
 	sec.label = drop:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	sec.label:SetPoint("LEFT", sec.icon, "RIGHT", 4, 0)
 	sec.label:SetText(label)
 	sec.hint = drop:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	sec.hint:SetPoint("TOPLEFT", sec.icon, "BOTTOMLEFT", 0, -2)
 	sec.hint:SetText(hint)
+	sec.arrow:SetPoint("LEFT", sec.bankIcon, "RIGHT", 2, 0)
+	sec.bagsIcon:SetPoint("LEFT", sec.arrow, "RIGHT", 2, 0)
+	if side == "LEFT" then
+		sec.anchor = sec.bankIcon
+		sec.label:SetPoint("LEFT", sec.bagsIcon, "RIGHT", 6, 0)
+		sec.hint:SetPoint("TOPLEFT", sec.bankIcon, "BOTTOMLEFT", 0, -2)
+		sec.hint:SetJustifyH("LEFT")
+	else
+		-- rechts verankert: Tasche außen, Pfeil und Bank davor
+		sec.arrow:ClearAllPoints()
+		sec.bagsIcon:ClearAllPoints()
+		sec.anchor = sec.bagsIcon
+		sec.arrow:SetPoint("RIGHT", sec.bagsIcon, "LEFT", -2, 0)
+		sec.bankIcon:SetPoint("RIGHT", sec.arrow, "LEFT", -2, 0)
+		sec.label:SetPoint("RIGHT", sec.bankIcon, "LEFT", -6, 0)
+		sec.hint:SetPoint("TOPRIGHT", sec.bagsIcon, "BOTTOMRIGHT", 0, -2)
+		sec.hint:SetJustifyH("RIGHT")
+	end
 	sec.zone = CreateFrame("Frame", nil, drop)
 	sec.zone:SetWidth(DROP_INNER)
 	sec.zone:EnableMouse(true)
@@ -213,9 +260,10 @@ local function MakeSection(dir, label, hint)
 	return sec
 end
 
+-- Oben Bank Out (aus der Bank in die Tasche), unten Bank In (in die Bank)
 local sections = {
-	MakeSection("toBank", L.SEC_TOBANK, L.HINT_TOBANK),
-	MakeSection("toBags", L.SEC_TOBAGS, L.HINT_TOBAGS),
+	MakeSection("toBags", L.SEC_TOBAGS, L.HINT_TOBAGS, "LEFT"),
+	MakeSection("toBank", L.SEC_TOBANK, L.HINT_TOBANK, "RIGHT"),
 }
 
 local function OnQueueButtonClick(self, button)
@@ -261,9 +309,13 @@ end)
 
 -- Festes Raster: immer eine freie Reihe unter dem letzten Eintrag
 local function RefreshSection(sec, y)
-	sec.icon:ClearAllPoints()
-	sec.icon:SetPoint("TOPLEFT", PAD, y)
-	y = y - 32
+	sec.anchor:ClearAllPoints()
+	if sec.side == "LEFT" then
+		sec.anchor:SetPoint("TOPLEFT", PAD, y)
+	else
+		sec.anchor:SetPoint("TOPRIGHT", -PAD, y)
+	end
+	y = y - HEAD_ICON - 16
 	local list = ns.char.queues[sec.dir]
 	local rows = math.floor(#list / DROP_COLS) + 1
 	sec.zone:ClearAllPoints()
@@ -301,9 +353,10 @@ local function RefreshDrop()
 	drop:SetHeight(-y + BOTTOM_HEIGHT)
 	local q = ns.char.queues
 	if ns.Swap.IsRunning() then
-		status:SetText(L.STATUS_RUN:format(ns.Swap.Progress()))
+		local stored, fetched = ns.Swap.Progress()
+		status:SetText(L.STATUS_RUN:format(fetched, stored))
 	elseif Queue.HasWork(q) then
-		status:SetText(L.STATUS_NEXT:format(#q.toBank, #q.toBags))
+		status:SetText(L.STATUS_NEXT:format(#q.toBags, #q.toBank))
 	else
 		status:SetText(L.STATUS_EMPTY)
 	end

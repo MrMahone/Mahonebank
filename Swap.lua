@@ -68,7 +68,7 @@ local function Finish(snap)
 	if stored + fetched + left + failed == 0 then
 		return
 	end
-	ns.Print(L.DONE:format(stored, fetched))
+	ns.Print(L.DONE:format(fetched, stored))
 	if left > 0 then
 		ns.Print(L.LEFT:format(left))
 	end

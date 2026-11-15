@@ -1,8 +1,9 @@
 # Mahonebank – Drop & Swap
 
-Bank helper for World of Warcraft: Forever. Queue single stacks: Alt+click them in your bags or drag them
-into the Drop & Swap window (→ Bank), or click them in the cached bank view (→ Bags). On your next bank
-visit they are swapped automatically, one move at a time, alternating in and out so a full bank still works.
+Bank helper for World of Warcraft: Forever. Queue single stacks in the Drop & Swap window:
+**Bank Out** (top) – click stacks in the cached bank view to take them to your bags;
+**Bank In** (bottom) – Alt+click stacks in your bags or drag them into the window.
+On your next bank visit they are swapped automatically, one move at a time, alternating in and out so a full bank still works.
 
 Open it with the bag icon on your bag window, `/mbank` or a key binding. `/mbank help` lists all commands.
 
