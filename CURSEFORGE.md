@@ -4,7 +4,7 @@
 Plan your bank trips anywhere, swap at the banker. Queue what you want to store or take out, and the next time you talk to a banker it is moved for you.
 
 ## How it works
-- Open your bags (`Shift-B`): the **Drop & Swap** window opens alongside, together with a **bank view** that shows your bank as of your last visit – in the same grid as the real bank.
+- Open your bags and click the **bank icon** in the title bar of your bag window: the **Drop & Swap** window opens with its two queues, **Bank Out** and **Bank In**, together with a **bank view** of your last visit.
 - **Bank Out** (top): click stacks in the bank view to take them to your bags.
 - **Bank In** (bottom): **Alt+click** stacks in your bags or drag them into the window. Right-click an entry to remove it.
 - At the banker, the stacks are moved **alternating out and in**, so a full bank or full bags still work. Stacks without free space simply stay queued.
@@ -34,7 +34,7 @@ Items are only moved while the bank is open and you clicked the banker yourself.
 Bankbesuche überall planen, beim Bankier tauschen. Merk dir vor, was eingelagert oder geholt werden soll – beim nächsten Gespräch mit einem Bankier wird es für dich verschoben.
 
 ## So funktioniert's
-- Taschen öffnen (`Shift-B`): Das **Drop & Swap**-Fenster öffnet sich mit, dazu eine **Bankansicht** mit dem Stand deines letzten Besuchs – im selben Raster wie die echte Bank.
+- Taschen öffnen und auf das **Bank-Symbol** in der Titelleiste des Taschenfensters klicken: Das **Drop & Swap**-Fenster öffnet sich mit seinen zwei Listen, **Bank Out** und **Bank In**, dazu eine **Bankansicht** deines letzten Besuchs.
 - **Bank Out** (oben): Stapel in der Bankansicht anklicken, um sie in die Taschen zu holen.
 - **Bank In** (unten): Stapel in der Tasche mit **Alt+Klick** vormerken oder ins Fenster ziehen. Rechtsklick entfernt einen Eintrag.
 - Beim Bankier werden die Stapel **abwechselnd raus und rein** getauscht, sodass auch eine volle Bank oder volle Taschen funktionieren. Stapel ohne freien Platz bleiben einfach vorgemerkt.
