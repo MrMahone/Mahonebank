@@ -6,6 +6,8 @@ manual-changelog:
 
 ignore:
   - tests
+  - media
   - dist
   - package.sh
+  - CURSEFORGE.md
   - README.md
