@@ -217,37 +217,37 @@ end
 function Containers.Dump()
 	local P = ns.Print
 	local bank, variant = Containers.Bank()
-	P("Variante: " .. variant .. ", Bank offen: " .. tostring(ns.bankOpen and true or false))
+	P("Variant: " .. variant .. ", bank open: " .. tostring(ns.bankOpen and true or false))
 	P(("NUM_BAG_SLOTS=%s NUM_TOTAL_EQUIPPED_BAG_SLOTS=%s NUM_BANKBAGSLOTS=%s BANK_CONTAINER=%s"):format(
 		tostring(NUM_BAG_SLOTS), tostring(NUM_TOTAL_EQUIPPED_BAG_SLOTS),
 		tostring(NUM_BANKBAGSLOTS), tostring(BANK_CONTAINER)))
 	local bagIndex = Enum and Enum.BagIndex
 	P("Enum.BagIndex: " .. (bagIndex and ("Bank=%s BankBag_1=%s CharacterBankTab_1=%s"):format(
-		tostring(bagIndex.Bank), tostring(bagIndex.BankBag_1), tostring(bagIndex.CharacterBankTab_1)) or "fehlt"))
+		tostring(bagIndex.Bank), tostring(bagIndex.BankBag_1), tostring(bagIndex.CharacterBankTab_1)) or "missing"))
 	P("Enum.BankType: " .. Join(Enum and Enum.BankType))
 	if C_Bank and C_Bank.FetchViewableBankTypes then
 		P("FetchViewableBankTypes: " .. Join(select(2, pcall(C_Bank.FetchViewableBankTypes))))
 	else
-		P("C_Bank.FetchViewableBankTypes fehlt")
+		P("C_Bank.FetchViewableBankTypes missing")
 	end
 	if C_Bank and C_Bank.FetchPurchasedBankTabIDs and CharacterBankType() ~= nil then
 		P("FetchPurchasedBankTabIDs(Character): "
 			.. Join(select(2, pcall(C_Bank.FetchPurchasedBankTabIDs, CharacterBankType()))))
 	else
-		P("C_Bank.FetchPurchasedBankTabIDs oder Enum.BankType fehlt")
+		P("C_Bank.FetchPurchasedBankTabIDs or Enum.BankType missing")
 	end
 	local parts = {}
 	for _, bag in ipairs(bank) do
 		parts[#parts + 1] = ("%d:%d/%d"):format(bag, Containers.NumSlots(bag),
 			C_Container.GetContainerNumFreeSlots(bag) or 0)
 	end
-	P("Bank-Container (id:Slots/frei): " .. table.concat(parts, " "))
+	P("Bank containers (id:slots/free): " .. table.concat(parts, " "))
 	parts = {}
 	for _, bag in ipairs(Containers.Bags()) do
 		parts[#parts + 1] = ("%d:%d/%d"):format(bag, Containers.NumSlots(bag),
 			C_Container.GetContainerNumFreeSlots(bag) or 0)
 	end
-	P("Taschen (id:Slots/frei): " .. table.concat(parts, " "))
+	P("Bags (id:slots/free): " .. table.concat(parts, " "))
 	parts = {}
 	for _, event in ipairs(ns.BANK_EVENTS) do
 		parts[#parts + 1] = event .. "=" .. tostring(Containers.EventExists(event))
@@ -260,6 +260,6 @@ function Containers.Dump()
 	for _ in pairs(layout.map) do
 		slots = slots + 1
 	end
-	P(("Raster: %d Spalten × %d Zeilen, %d Slots (Cache)"):format(layout.cols, layout.rows, slots))
+	P(("Grid: %d columns × %d rows, %d slots (cache)"):format(layout.cols, layout.rows, slots))
 	ns.UI.DumpBagButton()
 end

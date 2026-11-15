@@ -739,21 +739,21 @@ end
 function UI.DumpBagButton()
 	local owner = bagButton.owner
 	local tex = (bagIcon.GetTextureFileID and bagIcon:GetTextureFileID()) or (bagIcon:GetTexture())
-	ns.Print(("Bagknopf: owner=%s shown=%s visible=%s pos=%s,%s level=%s strata=%s textur=%s"):format(
-		owner and (owner:GetName() or "?") or "keiner", tostring((bagButton:IsShown())), tostring((bagButton:IsVisible())),
+	ns.Print(("Bag button: owner=%s shown=%s visible=%s pos=%s,%s level=%s strata=%s texture=%s"):format(
+		owner and (owner:GetName() or "?") or "none", tostring((bagButton:IsShown())), tostring((bagButton:IsVisible())),
 		tostring((bagButton:GetLeft())), tostring((bagButton:GetTop())), tostring((bagButton:GetFrameLevel())),
 		tostring((bagButton:GetFrameStrata())), tostring(tex)))
 	if owner then
 		local close = owner.CloseButton
-		ns.Print(("Taschenfenster-Level: frame=%s strata=%s close=%s"):format(tostring((owner:GetFrameLevel())),
-			tostring((owner:GetFrameStrata())), close and tostring((close:GetFrameLevel())) or "kein CloseButton"))
+		ns.Print(("Bag frame level: frame=%s strata=%s close=%s"):format(tostring((owner:GetFrameLevel())),
+			tostring((owner:GetFrameStrata())), close and tostring((close:GetFrameLevel())) or "no CloseButton"))
 	end
 	local frames = {}
 	for _, frame in ipairs(dockFrames) do
 		frames[#frames + 1] = ("%s shown=%s visible=%s"):format(frame:GetName() or "?",
 			tostring((frame:IsShown())), tostring((frame:IsVisible())))
 	end
-	ns.Print("Taschenfenster: " .. (#frames > 0 and table.concat(frames, ", ") or "keine gefunden"))
+	ns.Print("Bag frames: " .. (#frames > 0 and table.concat(frames, ", ") or "none found"))
 end
 
 function UI.ResetPositions()
