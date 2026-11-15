@@ -414,7 +414,7 @@ local function RefreshBank()
 		freeText:SetText("")
 	end
 	local q = ns.char.queues
-	local layout = Layout.Choose(cache.layout, cache.containers, cache.layoutCols)
+	local layout = Layout.Chain(cache.containers)
 	local i = 0
 	for _, c in ipairs(cache.containers) do
 		for slot = 1, c.size do

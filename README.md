@@ -10,7 +10,7 @@ Settings: Esc → Options → AddOns → Mahonebank, or `/mbank options`. `/mban
 
 ## Development
 - `lua5.1 tests/queue_test.lua` – tests for the swap planner
-- `lua5.1 tests/layout_test.lua` – tests for the bank grid detection
+- `lua5.1 tests/layout_test.lua` – tests for the bank window grid
 - `./package.sh` – local zip in `dist/`
 - Release: bump `CHANGELOG.md`, then `git tag vX.Y.Z && git push --tags` – GitHub Actions builds and uploads via the BigWigs packager.
 

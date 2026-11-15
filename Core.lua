@@ -12,8 +12,6 @@ local defaults = {
 local charDefaults = {
 	-- Bankinhalt beim letzten Besuch: containers = { {bag, size, slots = {[slot] = item}} },
 	-- free/total = freie und alle Plätze, time = Zeitstempel
-	-- layout = gemeinsames Raster aus Blizzards Bankfenster, layoutCols = gelesene Spaltenzahl,
-	-- variant = "tabs"|"classic"
 	cache = { containers = {} },
 	queues = { toBank = {}, toBags = {} }, -- vorgemerkte Stapel
 	pos = {}, -- Fensterpositionen nach Framename
@@ -42,13 +40,13 @@ local function ApplyDefaults(db, defs)
 end
 
 -- Daten aus Entwicklungsständen: Queues pro Item-ID, Cache ohne Container,
--- Raster je Container statt eines gemeinsamen
+-- gelesene Bank-Raster (die Erkennung ist entfallen)
 local function Migrate(db)
 	if db.cache and not db.cache.containers then
 		db.cache = nil
 	end
 	if db.cache then
-		db.cache.layouts = nil
+		db.cache.layouts, db.cache.layout, db.cache.layoutCols, db.cache.variant = nil, nil, nil, nil
 	end
 	for _, dir in ipairs({ "toBank", "toBags" }) do
 		local list = db.queues and db.queues[dir]
