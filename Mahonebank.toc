@@ -9,6 +9,7 @@
 
 Locale.lua
 Queue.lua
+Layout.lua
 Containers.lua
 Swap.lua
 UI.lua

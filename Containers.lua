@@ -161,6 +161,113 @@ function Containers.Use(bag, slot)
 	end
 end
 
+-- Item-Knöpfe eines Blizzard-Containerframes, nur lesend
+function Containers.ForEachItemButton(frame, fn)
+	if frame.EnumerateValidItems then
+		local ok = pcall(function()
+			for _, button in frame:EnumerateValidItems() do
+				fn(button)
+			end
+		end)
+		if ok then
+			return
+		end
+	end
+	if type(frame.Items) == "table" then
+		for _, button in ipairs(frame.Items) do
+			fn(button)
+		end
+		return
+	end
+	local name = frame:GetName()
+	for i = 1, 200 do
+		local button = name and _G[name .. "Item" .. i]
+		if not button then
+			break
+		end
+		fn(button)
+	end
+end
+
+local function TryCall(obj, method)
+	local fn = obj[method]
+	if type(fn) == "function" then
+		local ok, v = pcall(fn, obj)
+		if ok then
+			return v
+		end
+	end
+end
+
+local function MainBank()
+	return Enum and Enum.BagIndex and Enum.BagIndex.Bank or BANK_CONTAINER or -1
+end
+
+-- Blizzard-Frames, die Bankknöpfe enthalten können; bag = Rückfall für Knöpfe ohne eigene Angabe
+local function BankSources()
+	local sources = {}
+	if BankPanel then
+		sources[#sources + 1] = { name = "BankPanel", frame = BankPanel }
+	end
+	if BankFrame then
+		sources[#sources + 1] = { name = "BankFrame", frame = BankFrame, bag = MainBank() }
+	end
+	for i = 1, NUM_CONTAINER_FRAMES or 13 do
+		local frame = _G["ContainerFrame" .. i]
+		if frame then
+			sources[#sources + 1] = { name = "ContainerFrame" .. i, frame = frame, bag = TryCall(frame, "GetID") }
+		end
+	end
+	return sources
+end
+
+-- Liest die Bildschirmpositionen der sichtbaren Blizzard-Bankknöpfe und leitet
+-- je Container das Raster ab. Nur Container, deren Slots alle positioniert sind.
+-- Rückgabe: { [bag] = layout }, { [bag] = Quellname }, Anzahl unvollständiger Container
+function Containers.ScanBankLayout()
+	local isBank = {}
+	for _, bag in ipairs(Containers.Bank()) do
+		isBank[bag] = true
+	end
+	local points, seen, sourceOf = {}, {}, {}
+	for _, source in ipairs(BankSources()) do
+		if source.frame:IsVisible() then
+			Containers.ForEachItemButton(source.frame, function(button)
+				if not button:IsVisible() then
+					return
+				end
+				local bag = TryCall(button, "GetBankTabID") or TryCall(button, "GetContainerID")
+					or TryCall(button, "GetBagID") or source.bag
+				local slot = TryCall(button, "GetContainerSlotID") or TryCall(button, "GetID")
+				if not (bag and slot and isBank[bag]) then
+					return
+				end
+				local key = bag .. ":" .. slot
+				if seen[key] then
+					return
+				end
+				seen[key] = true
+				points[bag] = points[bag] or {}
+				table.insert(points[bag], { slot = slot, x = button:GetLeft(), y = button:GetTop() })
+				sourceOf[bag] = source.name
+			end)
+		end
+	end
+	local layouts, pending = {}, 0
+	for bag, list in pairs(points) do
+		local complete = #list == Containers.NumSlots(bag)
+		for _, p in ipairs(list) do
+			complete = complete and p.x ~= nil and p.y ~= nil
+		end
+		if complete then
+			layouts[bag] = ns.Layout.FromPoints(list)
+		else
+			pending = pending + 1
+		end
+	end
+	return layouts, sourceOf, pending
+end
+
 local probe
 function Containers.EventExists(event)
 	if C_EventUtils and C_EventUtils.IsEventValid then
@@ -227,4 +334,49 @@ function Containers.Dump()
 	P("Events: " .. table.concat(parts, " "))
 	P("Enum.PlayerInteractionType.Banker = " .. tostring(Enum and Enum.PlayerInteractionType
 		and Enum.PlayerInteractionType.Banker))
+	Containers.DumpLayout()
+end
+
+local function LayoutLine(bag, layout, origin)
+	local first = {}
+	for slot = 1, 3 do
+		local p = layout.map[slot]
+		if p then
+			first[#first + 1] = ("%d->(%d,%d)"):format(slot, p.row, p.col)
+		end
+	end
+	return ("  %d: %d×%d %s, %s, %s"):format(bag, layout.cols, layout.rows,
+		layout.order == "rows" and "zeilenweise" or layout.order == "cols" and "spaltenweise" or "Richtung ?",
+		origin, table.concat(first, " "))
+end
+
+-- Layout-Erkennung: Live-Scan bei offener Bank, sonst nur der Cache
+function Containers.DumpLayout()
+	local P = ns.Print
+	local cached = ns.char and ns.char.cache.layouts or {}
+	local frames = {}
+	for _, source in ipairs(BankSources()) do
+		if source.frame:IsVisible() then
+			frames[#frames + 1] = source.name
+		end
+	end
+	P("Sichtbare Bank-Quellen: " .. (#frames > 0 and table.concat(frames, " ") or "keine")
+		.. " (BankPanel=" .. tostring(BankPanel ~= nil) .. ", BankFrame=" .. tostring(BankFrame ~= nil) .. ")")
+	local layouts, sourceOf, pending = Containers.ScanBankLayout()
+	P(("Layout-Scan: %d Container erkannt, %d unvollständig"):format((function()
+		local n = 0
+		for _ in pairs(layouts) do
+			n = n + 1
+		end
+		return n
+	end)(), pending))
+	for _, bag in ipairs(Containers.Bank()) do
+		if layouts[bag] then
+			P(LayoutLine(bag, layouts[bag], "live aus " .. sourceOf[bag]))
+		elseif cached[bag] then
+			P(LayoutLine(bag, cached[bag], "Cache"))
+		else
+			P(("  %d: kein Layout, Rückfall %d Spalten"):format(bag, ns.Layout.DEFAULT_COLS))
+		end
+	end
 end

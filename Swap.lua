@@ -158,13 +158,23 @@ end
 -- Bank-Cache: alle Slots je Container mit Stand und freien Plätzen.
 -- Liefert die Bank keine Slots, bleibt der alte Stand.
 local function UpdateCache()
-	local containers, free, total = Containers.ReadContainers(Containers.Bank())
+	local bank, variant = Containers.Bank()
+	local containers, free, total = Containers.ReadContainers(bank)
 	if total == 0 then
 		return
 	end
 	local cache = ns.char.cache
-	cache.containers, cache.free, cache.total = containers, free, total
+	cache.containers, cache.free, cache.total, cache.variant = containers, free, total, variant
 	cache.time = time()
+end
+
+-- Raster aus Blizzards Bankfenster übernehmen; nicht gefundene Container behalten ihr altes Layout
+local function ScanLayout()
+	local layouts = Containers.ScanBankLayout()
+	for bag, layout in pairs(layouts) do
+		ns.char.cache.layouts[bag] = layout
+	end
+	ns.UI.Refresh()
 end
 
 local function BankOpened()
@@ -174,6 +184,11 @@ local function BankOpened()
 	ns.bankOpen = true
 	UpdateCache()
 	ns.UI.Refresh()
+	C_Timer.After(0.2, function()
+		if ns.bankOpen then
+			ScanLayout()
+		end
+	end)
 	if ns.db.autoSwap and Queue.HasWork(ns.char.queues) then
 		C_Timer.After(0.3, function()
 			Swap.Start(false)
@@ -206,6 +221,7 @@ events:SetScript("OnEvent", function(_, event, arg)
 	elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYERBANKSLOTS_CHANGED" then
 		if ns.bankOpen then
 			UpdateCache()
+			ScanLayout() -- z.B. anderer Bank-Tab sichtbar oder Knöpfe erst jetzt positioniert
 		end
 		if move then
 			Resume()

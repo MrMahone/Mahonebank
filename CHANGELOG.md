@@ -1,3 +1,10 @@
+# Mahonebank 0.2.1
+
+- Bank window now uses the same grid as the real bank: number of columns, slot order and fill direction are read from Blizzard's bank window on each visit, empty slots stay in place. Several tabs or bank bags are shown below each other
+- Without a read layout (e.g. first start after the update) the bank window falls back to 8 columns until you visit the bank
+- The window width follows the column count instead of being stretched
+- `/mbank dump` reports the layout detection (source frame, columns × rows, fill direction, first slots)
+
 # Mahonebank 0.2.0
 
 - **Per stack instead of per item:** every queue entry is one concrete stack, in both directions. Clicking a stack in the bank window queues exactly that stack; other stacks of the same item stay where they are

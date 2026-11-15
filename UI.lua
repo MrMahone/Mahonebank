@@ -4,6 +4,7 @@ local _, ns = ...
 local L = ns.L
 local Queue = ns.Queue
 local Containers = ns.Containers
+local Layout = ns.Layout
 
 local UI = {}
 ns.UI = UI
@@ -12,7 +13,7 @@ local PAD = 12
 local SIZE = 37 -- Slotgröße wie in den Blizzard-Taschen
 local GAP = 4
 local DROP_COLS = 6
-local BANK_COLS = 14
+local MIN_BANK_WIDTH = 300 -- Platz für Stand und Frei-Anzeige im Kopf
 local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_10_Blue"
 local SECTION_ICONS = { toBank = "Interface\\Icons\\INV_Box_02", toBags = "Interface\\Icons\\INV_Misc_Bag_08" }
 local CHECK_ICON = "Interface\\RaidFrame\\ReadyCheck-Ready"
@@ -313,8 +314,7 @@ end
 
 -- Bankfenster -----------------------------------------------------------
 
-local BANK_INNER = BANK_COLS * (SIZE + GAP) - GAP
-local bank = MakeWindow("MahonebankBankFrame", BANK_INNER + PAD * 2 + 24, 480, L.BANK_TITLE)
+local bank = MakeWindow("MahonebankBankFrame", MIN_BANK_WIDTH, 540, L.BANK_TITLE)
 
 local stand = bank:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 stand:SetPoint("TOPLEFT", PAD, -32)
@@ -325,7 +325,7 @@ local scroll = CreateFrame("ScrollFrame", nil, bank, "UIPanelScrollFrameTemplate
 scroll:SetPoint("TOPLEFT", PAD, -50)
 scroll:SetPoint("BOTTOMRIGHT", -PAD - 24, PAD)
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(BANK_INNER, 1)
+content:SetSize(1, 1)
 scroll:SetScrollChild(content)
 
 local bankButtons = {}
@@ -341,7 +341,24 @@ local function OnBankButtonClick(self, button)
 	UI.Refresh()
 end
 
--- Alle Slots in Bank-Reihenfolge, jeder Container beginnt eine neue Reihe
+local tabLabels = {}
+
+-- Raster eines Containers: gelesen, sonst das eines gleich großen Containers, sonst 8 Spalten
+local function LayoutFor(cache, c)
+	local layout = cache.layouts[c.bag]
+	if layout then
+		return layout
+	end
+	for _, other in ipairs(cache.containers) do
+		local l = cache.layouts[other.bag]
+		if l and other.size == c.size then
+			return l
+		end
+	end
+	return Layout.Default(c.size)
+end
+
+-- Alle Slots wie in Blizzards Bankfenster angeordnet, Container untereinander
 local function RefreshBank()
 	local cache = ns.char.cache
 	if cache.time then
@@ -352,8 +369,24 @@ local function RefreshBank()
 		freeText:SetText("")
 	end
 	local q = ns.char.queues
-	local i, pos = 0, 0
-	for _, c in ipairs(cache.containers) do
+	local i, y, maxCols = 0, 0, 1
+	for n, c in ipairs(cache.containers) do
+		local label = tabLabels[n]
+		if cache.variant == "tabs" then
+			if not label then
+				label = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				tabLabels[n] = label
+			end
+			label:ClearAllPoints()
+			label:SetPoint("TOPLEFT", 0, y)
+			label:SetText(L.TAB:format(n))
+			label:Show()
+			y = y - 16
+		elseif label then
+			label:Hide()
+		end
+		local placed, rows, cols = Layout.Place(LayoutFor(cache, c), c.size)
+		maxCols = math.max(maxCols, cols)
 		for slot = 1, c.size do
 			i = i + 1
 			local b = GetButton(bankButtons, i, content)
@@ -362,13 +395,18 @@ local function RefreshBank()
 			b.hint = L.TIP_TOGGLE
 			b:SetScript("OnClick", OnBankButtonClick)
 			SetButton(b, item, item and Queue.HasStack(q, "toBags", c.bag, slot))
-			PlaceGrid(b, pos, BANK_COLS)
-			pos = pos + 1
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", (placed[slot].col - 1) * (SIZE + GAP), y - (placed[slot].row - 1) * (SIZE + GAP))
 		end
-		pos = math.ceil(pos / BANK_COLS) * BANK_COLS
+		y = y - GridHeight(rows) - 10
+	end
+	for n = #cache.containers + 1, #tabLabels do
+		tabLabels[n]:Hide()
 	end
 	HideFrom(bankButtons, i + 1)
-	content:SetHeight(math.max(1, pos / BANK_COLS * (SIZE + GAP)))
+	local inner = maxCols * (SIZE + GAP) - GAP
+	content:SetSize(inner, math.max(1, -y))
+	bank:SetWidth(math.max(MIN_BANK_WIDTH, inner + PAD * 2 + 24))
 end
 
 bank:SetScript("OnShow", RefreshBank)
@@ -437,33 +475,6 @@ local function HookItemButton(button)
 	hookedButtons[button] = mark
 end
 
-local function ForEachItemButton(frame, fn)
-	if frame.EnumerateValidItems then
-		local ok = pcall(function()
-			for _, button in frame:EnumerateValidItems() do
-				fn(button)
-			end
-		end)
-		if ok then
-			return
-		end
-	end
-	if type(frame.Items) == "table" then
-		for _, button in ipairs(frame.Items) do
-			fn(button)
-		end
-		return
-	end
-	local name = frame:GetName()
-	for i = 1, 40 do
-		local button = name and _G[name .. "Item" .. i]
-		if not button then
-			break
-		end
-		fn(button)
-	end
-end
-
 local bagFrames = {}
 
 -- Neue Knöpfe hooken und die Häkchen der vorgemerkten Stapel setzen
@@ -473,7 +484,7 @@ local function UpdateBagButtons()
 	end
 	for _, frame in ipairs(bagFrames) do
 		if frame:IsShown() then
-			ForEachItemButton(frame, HookItemButton)
+			Containers.ForEachItemButton(frame, HookItemButton)
 		end
 	end
 	local q = ns.char.queues

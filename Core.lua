@@ -11,7 +11,8 @@ local defaults = {
 local charDefaults = {
 	-- Bankinhalt beim letzten Besuch: containers = { {bag, size, slots = {[slot] = item}} },
 	-- free/total = freie und alle Plätze, time = Zeitstempel
-	cache = { containers = {} },
+	-- layouts = { [bag] = Raster aus Blizzards Bankfenster }, variant = "tabs"|"classic"
+	cache = { containers = {}, layouts = {} },
 	queues = { toBank = {}, toBags = {} }, -- vorgemerkte Stapel
 	pos = {}, -- Fensterpositionen nach Framename
 }
