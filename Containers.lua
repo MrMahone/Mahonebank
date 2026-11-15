@@ -103,23 +103,52 @@ function Containers.Snapshot()
 	}
 end
 
--- Erster Taschenslot mit dieser Item-ID oder nil
-function Containers.FindInBags(id)
-	for _, s in ipairs(Containers.ReadSlots(Containers.Bags())) do
-		if s.id == id then
-			return s
+-- Bankinhalt für den Cache: pro Container alle Slots, leere bleiben nil
+function Containers.ReadContainers(list)
+	local containers, free, total = {}, 0, 0
+	for _, bag in ipairs(list) do
+		local c = { bag = bag, size = Containers.NumSlots(bag), slots = {} }
+		for slot = 1, c.size do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			if info and info.itemID then
+				c.slots[slot] = { id = info.itemID, link = info.hyperlink, count = info.stackCount or 1, icon = info.iconFileID }
+			else
+				free = free + 1
+			end
 		end
+		total = total + c.size
+		containers[#containers + 1] = c
 	end
+	return containers, free, total
 end
 
-function Containers.CountInBags(id)
-	local n = 0
+function Containers.IsBag(bag)
+	return bag ~= nil and bag >= 0 and bag <= (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4)
+end
+
+-- Quellslot eines gezogenen Items: beim Ziehen ist er gelockt.
+-- Ohne gelockten Treffer der erste Stapel, für den skip(slot) nicht gilt.
+function Containers.FindDragSource(id, skip)
+	local fallback
 	for _, s in ipairs(Containers.ReadSlots(Containers.Bags())) do
 		if s.id == id then
-			n = n + s.count
+			if s.locked then
+				return s
+			end
+			if not fallback and not (skip and skip(s)) then
+				fallback = s
+			end
 		end
 	end
-	return n
+	return fallback
+end
+
+-- Aktuelle Anzahl in einem Slot, falls dort noch diese Item-ID liegt
+function Containers.CountAt(bag, slot, id)
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	if info and info.itemID == id then
+		return info.stackCount or 1
+	end
 end
 
 -- Bei offener Bank verschiebt UseContainerItem zwischen Tasche und Bank

@@ -97,7 +97,7 @@ local function Step()
 		return Later(RETRY_DELAY, Step)
 	end
 	local snap = Containers.Snapshot()
-	Queue.Prune(ns.char.queues, snap)
+	Queue.Prune(ns.char.queues, snap, run)
 	local nextMove, busy = Queue.NextMove(run, ns.char.queues, snap)
 	if not nextMove then
 		if busy and waits < MAX_WAITS then
@@ -121,12 +121,12 @@ Resume = function()
 	token = token + 1
 	local info = C_Container.GetContainerItemInfo(move.bag, move.slot)
 	local after = info and { id = info.itemID, count = info.stackCount, locked = info.isLocked }
-	if Queue.CheckMove(run, move, after) == "pending" then
+	if Queue.CheckMove(run, ns.char.queues, move, after) == "pending" then
 		retries = retries + 1
 		if retries <= MAX_RETRIES then
 			return Later(RESULT_TIMEOUT, Resume)
 		end
-		Queue.Skip(run, move.dir, move.id)
+		Queue.Skip(run, move.entry)
 	end
 	move = nil
 	Later(0, Step)
@@ -155,22 +155,16 @@ function Swap.Start(manual)
 	Step()
 end
 
--- Bank-Cache: belegte Slots mit Stand. Liefert die Bank keine Slots, bleibt der alte Stand.
+-- Bank-Cache: alle Slots je Container mit Stand und freien Plätzen.
+-- Liefert die Bank keine Slots, bleibt der alte Stand.
 local function UpdateCache()
-	local bank = Containers.Bank()
-	local total = 0
-	for _, bag in ipairs(bank) do
-		total = total + Containers.NumSlots(bag)
-	end
+	local containers, free, total = Containers.ReadContainers(Containers.Bank())
 	if total == 0 then
 		return
 	end
-	local slots = {}
-	for _, s in ipairs(Containers.ReadSlots(bank)) do
-		slots[#slots + 1] = { id = s.id, link = s.link, count = s.count, icon = s.icon }
-	end
-	ns.char.cache.slots = slots
-	ns.char.cache.time = time()
+	local cache = ns.char.cache
+	cache.containers, cache.free, cache.total = containers, free, total
+	cache.time = time()
 end
 
 local function BankOpened()

@@ -1,5 +1,5 @@
--- Knopf am Taschenfenster, Drop-Fenster und Bankfenster.
--- Nur eigene Frames und HookScript, keine Blizzard-Funktion wird ersetzt.
+-- Knopf am Taschenfenster, Alt+Klick auf Taschen-Items, Drop-Fenster und Bankfenster.
+-- Nur eigene Frames, eigene Texturen und HookScript, keine Blizzard-Funktion wird ersetzt.
 local _, ns = ...
 local L = ns.L
 local Queue = ns.Queue
@@ -9,11 +9,15 @@ local UI = {}
 ns.UI = UI
 
 local PAD = 12
-local DROP_COLS, DROP_SIZE = 8, 32
-local BANK_COLS, BANK_SIZE = 14, 34
+local SIZE = 37 -- Slotgröße wie in den Blizzard-Taschen
 local GAP = 4
+local DROP_COLS = 6
+local BANK_COLS = 14
 local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_10_Blue"
+local SECTION_ICONS = { toBank = "Interface\\Icons\\INV_Box_02", toBags = "Interface\\Icons\\INV_Misc_Bag_08" }
 local CHECK_ICON = "Interface\\RaidFrame\\ReadyCheck-Ready"
+local EMPTY_ATLAS = "bags-item-slot64"
+local EMPTY_TEXTURE = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 
 local DEFAULT_POS = {
 	MahonebankDropFrame = { "CENTER", "CENTER", 300, 0 },
@@ -57,6 +61,16 @@ local function MakeWindow(name, width, height, title)
 	return f
 end
 
+local function MakeCheck(parent, label, onClick)
+	local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+	c:SetSize(24, 24)
+	c:SetScript("OnClick", onClick)
+	c.label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	c.label:SetPoint("LEFT", c, "RIGHT", 2, 0)
+	c.label:SetText(label)
+	return c
+end
+
 -- Item-Knöpfe -----------------------------------------------------------
 
 local function ShowTooltip(self)
@@ -71,16 +85,31 @@ local function ShowTooltip(self)
 	GameTooltip:Show()
 end
 
-local function CreateItemButton(parent, size)
+-- Leerer Slot: Atlas nur, wenn der Client ihn kennt; dunkle Fläche darunter als Rückfall
+local function SetEmptySlot(tex)
+	if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(EMPTY_ATLAS) then
+		tex:SetAtlas(EMPTY_ATLAS)
+	else
+		tex:SetTexture(EMPTY_TEXTURE)
+	end
+end
+
+local function CreateItemButton(parent)
 	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(size, size)
+	b:SetSize(SIZE, SIZE)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	-- grüner Rahmen für vorgemerkte Items
-	b.mark = b:CreateTexture(nil, "BACKGROUND")
+	-- grüner Rahmen für vorgemerkte Stapel
+	b.mark = b:CreateTexture(nil, "BACKGROUND", nil, -2)
 	b.mark:SetPoint("TOPLEFT", -2, 2)
 	b.mark:SetPoint("BOTTOMRIGHT", 2, -2)
 	b.mark:SetColorTexture(0.1, 0.9, 0.1, 1)
 	b.mark:Hide()
+	b.shade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+	b.shade:SetAllPoints()
+	b.shade:SetColorTexture(0, 0, 0, 0.5)
+	b.empty = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+	b.empty:SetAllPoints()
+	SetEmptySlot(b.empty)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetAllPoints()
 	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
@@ -97,26 +126,28 @@ local function CreateItemButton(parent, size)
 	return b
 end
 
-local function GetButton(pool, i, parent, size)
+local function GetButton(pool, i, parent)
 	if not pool[i] then
-		pool[i] = CreateItemButton(parent, size)
+		pool[i] = CreateItemButton(parent)
 	end
 	return pool[i]
 end
 
-local function SetButton(b, icon, link, count, marked)
-	b.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-	b.link = link
-	b.count:SetText(count and count > 1 and count or "")
+-- item = { icon, link, count } oder nil für einen leeren Platzhalter
+local function SetButton(b, item, marked)
+	b.link = item and item.link
+	b.icon:SetShown(item ~= nil)
+	b.icon:SetTexture(item and (item.icon or "Interface\\Icons\\INV_Misc_QuestionMark") or nil)
+	b.count:SetText(item and item.count and item.count > 1 and item.count or "")
 	b.mark:SetShown(marked and true or false)
 	b.check:SetShown(marked and true or false)
 	b:Show()
 end
 
-local function PlaceGrid(b, i, cols, size, x0, y0)
-	local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+local function PlaceGrid(b, pos, cols)
+	local col, row = pos % cols, math.floor(pos / cols)
 	b:ClearAllPoints()
-	b:SetPoint("TOPLEFT", x0 + col * (size + GAP), y0 - row * (size + GAP))
+	b:SetPoint("TOPLEFT", col * (SIZE + GAP), -row * (SIZE + GAP))
 end
 
 local function HideFrom(pool, first)
@@ -125,120 +156,148 @@ local function HideFrom(pool, first)
 	end
 end
 
+local function GridHeight(rows)
+	return rows * (SIZE + GAP) - GAP
+end
+
 -- Drop-Fenster ----------------------------------------------------------
 
-local DROP_WIDTH = PAD * 2 + DROP_COLS * (DROP_SIZE + GAP) - GAP
-local drop = MakeWindow("MahonebankDropFrame", DROP_WIDTH, 200, "Mahonebank")
+local DROP_INNER = DROP_COLS * (SIZE + GAP) - GAP
+local BOTTOM_HEIGHT = PAD + 94 -- Statuszeile, zwei Checkboxen, Knopfzeile
+local drop = MakeWindow("MahonebankDropFrame", DROP_INNER + PAD * 2, 300, L.DROP_TITLE)
 
--- Item vom Cursor übernehmen; es bleibt physisch in der Tasche
+local function BagEntry(s)
+	return { id = s.id, link = s.link, icon = s.icon, count = s.count, bag = s.bag, slot = s.slot }
+end
+
+-- Gezogenes Item übernehmen; der Quellstapel bleibt physisch in der Tasche
 local function AcceptCursorItem()
 	local kind, id, link = GetCursorInfo()
 	if kind ~= "item" or not id then
 		return
 	end
+	local s = Containers.FindDragSource(id, function(slot)
+		return Queue.HasStack(ns.char.queues, "toBank", slot.bag, slot.slot)
+	end)
 	ClearCursor()
-	local s = Containers.FindInBags(id)
 	if not s then
 		ns.Print(L.NOT_IN_BAGS)
 		return
 	end
-	Queue.Add(ns.char.queues, "toBank", id, link or s.link, s.icon)
+	local entry = BagEntry(s)
+	entry.link = entry.link or link
+	Queue.Add(ns.char.queues, "toBank", entry)
 	UI.Refresh()
 end
 
-local function MakeSection(label, hint, acceptsDrop)
-	local sec = {}
+local function MakeSection(dir, label, hint)
+	local sec = { dir = dir, acceptsDrop = dir == "toBank", buttons = {} }
+	sec.icon = drop:CreateTexture(nil, "ARTWORK")
+	sec.icon:SetSize(16, 16)
+	sec.icon:SetTexture(SECTION_ICONS[dir])
+	sec.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 	sec.label = drop:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	sec.zone = CreateFrame("Frame", nil, drop)
-	sec.zone:SetWidth(DROP_WIDTH - PAD * 2)
-	sec.zone:EnableMouse(true)
-	local bg = sec.zone:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(1, 1, 1, 0.05)
-	sec.hint = sec.zone:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	sec.hint:SetPoint("CENTER")
-	sec.hint:SetText(hint)
+	sec.label:SetPoint("LEFT", sec.icon, "RIGHT", 4, 0)
 	sec.label:SetText(label)
-	if acceptsDrop then
+	sec.hint = drop:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	sec.hint:SetPoint("TOPLEFT", sec.icon, "BOTTOMLEFT", 0, -2)
+	sec.hint:SetText(hint)
+	sec.zone = CreateFrame("Frame", nil, drop)
+	sec.zone:SetWidth(DROP_INNER)
+	sec.zone:EnableMouse(true)
+	if sec.acceptsDrop then
 		sec.zone:SetScript("OnReceiveDrag", AcceptCursorItem)
 		sec.zone:SetScript("OnMouseUp", AcceptCursorItem)
 	end
-	sec.acceptsDrop = acceptsDrop
-	sec.buttons = {}
 	return sec
 end
 
 local sections = {
-	toBank = MakeSection(L.SEC_TOBANK, L.HINT_TOBANK, true),
-	toBags = MakeSection(L.SEC_TOBAGS, L.HINT_TOBAGS, false),
+	MakeSection("toBank", L.SEC_TOBANK, L.HINT_TOBANK),
+	MakeSection("toBags", L.SEC_TOBAGS, L.HINT_TOBAGS),
 }
 
 local function OnQueueButtonClick(self, button)
 	if self.acceptsDrop and GetCursorInfo() then
 		AcceptCursorItem()
-	elseif button == "RightButton" then
-		Queue.Remove(ns.char.queues, self.dir, self.id)
+	elseif button == "RightButton" and self.entry then
+		Queue.RemoveEntry(ns.char.queues, self.dir, self.entry)
 		GameTooltip_Hide()
 		UI.Refresh()
 	end
 end
 
+local status = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+status:SetPoint("BOTTOMLEFT", PAD, PAD + 74)
+status:SetWidth(DROP_INNER)
+status:SetJustifyH("LEFT")
+
+local autoCheck = MakeCheck(drop, L.AUTO, function(self)
+	ns.db.autoSwap = self:GetChecked() and true or false
+end)
+autoCheck:SetPoint("BOTTOMLEFT", PAD - 4, PAD + 46)
+
+local withCheck = MakeCheck(drop, L.BANK_WITH_DROP, function(self)
+	ns.db.bankWithDrop = self:GetChecked() and true or false
+end)
+withCheck:SetPoint("BOTTOMLEFT", PAD - 4, PAD + 22)
+
 local bankButton = CreateFrame("Button", nil, drop, "UIPanelButtonTemplate")
-bankButton:SetSize(70, 22)
-bankButton:SetPoint("BOTTOMRIGHT", -PAD, PAD - 4)
+bankButton:SetSize(80, 22)
+bankButton:SetPoint("BOTTOMLEFT", PAD, PAD - 4)
 bankButton:SetText(L.BTN_BANK)
 bankButton:SetScript("OnClick", function()
 	UI.ToggleBank()
 end)
 
-local status = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-status:SetPoint("BOTTOMLEFT", PAD, PAD + 2)
-status:SetWidth(DROP_WIDTH - PAD * 2 - 76)
-status:SetJustifyH("LEFT")
+local swapButton = CreateFrame("Button", nil, drop, "UIPanelButtonTemplate")
+swapButton:SetSize(120, 22)
+swapButton:SetPoint("BOTTOMRIGHT", -PAD, PAD - 4)
+swapButton:SetText(L.SWAP_NOW)
+swapButton:SetScript("OnClick", function()
+	ns.Swap.Start(true)
+end)
 
--- Anzahl für "→ Tasche" aus dem Bank-Cache
-local function CountInCache(id)
-	local n = 0
-	for _, s in ipairs(ns.char.cache.slots) do
-		if s.id == id then
-			n = n + s.count
-		end
-	end
-	return n
-end
-
-local function RefreshSection(dir, y)
-	local sec = sections[dir]
-	sec.label:ClearAllPoints()
-	sec.label:SetPoint("TOPLEFT", PAD, y)
-	y = y - 16
-	local list = ns.char.queues[dir]
-	local rows = math.max(1, math.ceil(#list / DROP_COLS))
+-- Festes Raster: immer eine freie Reihe unter dem letzten Eintrag
+local function RefreshSection(sec, y)
+	sec.icon:ClearAllPoints()
+	sec.icon:SetPoint("TOPLEFT", PAD, y)
+	y = y - 32
+	local list = ns.char.queues[sec.dir]
+	local rows = math.floor(#list / DROP_COLS) + 1
 	sec.zone:ClearAllPoints()
 	sec.zone:SetPoint("TOPLEFT", PAD, y)
-	sec.zone:SetHeight(rows * (DROP_SIZE + GAP) - GAP)
-	sec.hint:SetShown(#list == 0)
-	for i, e in ipairs(list) do
-		local b = GetButton(sec.buttons, i, sec.zone, DROP_SIZE)
-		b.dir, b.id, b.acceptsDrop = dir, e.id, sec.acceptsDrop
+	sec.zone:SetHeight(GridHeight(rows))
+	for i = 1, rows * DROP_COLS do
+		local b = GetButton(sec.buttons, i, sec.zone)
+		local e = list[i]
+		b.dir, b.entry, b.acceptsDrop = sec.dir, e, sec.acceptsDrop
 		b.hint = L.TIP_REMOVE
 		b:SetScript("OnClick", OnQueueButtonClick)
 		if sec.acceptsDrop then
 			b:SetScript("OnReceiveDrag", AcceptCursorItem)
 		end
-		local count = dir == "toBank" and Containers.CountInBags(e.id) or CountInCache(e.id)
-		SetButton(b, e.icon, e.link, count, false)
-		b.count:SetText(count) -- Gesamtanzahl immer zeigen, auch 1 und 0
-		PlaceGrid(b, i, DROP_COLS, DROP_SIZE, 0, 0)
+		local item
+		if e then
+			local count = sec.dir == "toBank" and Containers.CountAt(e.bag, e.slot, e.id) or e.count
+			item = { icon = e.icon, link = e.link, count = count }
+		end
+		SetButton(b, item, false)
+		if item then
+			b.count:SetText(item.count or "") -- Anzahl immer zeigen, auch 1
+		end
+		PlaceGrid(b, i - 1, DROP_COLS)
 	end
-	HideFrom(sec.buttons, #list + 1)
-	return y - rows * (DROP_SIZE + GAP) - 6
+	HideFrom(sec.buttons, rows * DROP_COLS + 1)
+	return y - GridHeight(rows) - 10
 end
 
 local function RefreshDrop()
-	local y = RefreshSection("toBank", -30)
-	y = RefreshSection("toBags", y)
-	drop:SetHeight(-y + 30 + PAD)
+	local y = -30
+	for _, sec in ipairs(sections) do
+		y = RefreshSection(sec, y)
+	end
+	drop:SetHeight(-y + BOTTOM_HEIGHT)
 	local q = ns.char.queues
 	if ns.Swap.IsRunning() then
 		status:SetText(L.STATUS_RUN:format(ns.Swap.Progress()))
@@ -247,38 +306,23 @@ local function RefreshDrop()
 	else
 		status:SetText(L.STATUS_EMPTY)
 	end
+	autoCheck:SetChecked(ns.db.autoSwap)
+	withCheck:SetChecked(ns.db.bankWithDrop)
+	swapButton:SetEnabled(ns.bankOpen and Queue.HasWork(q) and not ns.Swap.IsRunning() or false)
 end
-
-drop:SetScript("OnShow", RefreshDrop)
 
 -- Bankfenster -----------------------------------------------------------
 
-local BANK_INNER = BANK_COLS * (BANK_SIZE + GAP) - GAP
-local bank = MakeWindow("MahonebankBankFrame", BANK_INNER + PAD * 2 + 24, 460, L.BANK_TITLE)
+local BANK_INNER = BANK_COLS * (SIZE + GAP) - GAP
+local bank = MakeWindow("MahonebankBankFrame", BANK_INNER + PAD * 2 + 24, 480, L.BANK_TITLE)
 
 local stand = bank:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 stand:SetPoint("TOPLEFT", PAD, -32)
-
-local swapButton = CreateFrame("Button", nil, bank, "UIPanelButtonTemplate")
-swapButton:SetSize(120, 22)
-swapButton:SetPoint("TOPRIGHT", -PAD, -28)
-swapButton:SetText(L.SWAP_NOW)
-swapButton:SetScript("OnClick", function()
-	ns.Swap.Start(true)
-end)
-
-local autoCheck = CreateFrame("CheckButton", nil, bank, "UICheckButtonTemplate")
-autoCheck:SetSize(24, 24)
-autoCheck:SetPoint("RIGHT", swapButton, "LEFT", -150, 0)
-autoCheck:SetScript("OnClick", function(self)
-	ns.db.autoSwap = self:GetChecked() and true or false
-end)
-local autoLabel = bank:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-autoLabel:SetPoint("LEFT", autoCheck, "RIGHT", 2, 0)
-autoLabel:SetText(L.AUTO)
+local freeText = bank:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+freeText:SetPoint("LEFT", stand, "RIGHT", 16, 0)
 
 local scroll = CreateFrame("ScrollFrame", nil, bank, "UIPanelScrollFrameTemplate")
-scroll:SetPoint("TOPLEFT", PAD, -58)
+scroll:SetPoint("TOPLEFT", PAD, -50)
 scroll:SetPoint("BOTTOMRIGHT", -PAD - 24, PAD)
 local content = CreateFrame("Frame", nil, scroll)
 content:SetSize(BANK_INNER, 1)
@@ -287,35 +331,161 @@ scroll:SetScrollChild(content)
 local bankButtons = {}
 
 local function OnBankButtonClick(self, button)
-	if button ~= "LeftButton" then
+	if button ~= "LeftButton" or not self.item then
 		return
 	end
-	Queue.Toggle(ns.char.queues, "toBags", self.id, self.link, self.iconID)
+	local item = self.item
+	Queue.Toggle(ns.char.queues, "toBags", {
+		id = item.id, link = item.link, icon = item.icon, count = item.count, bag = self.bag, slot = self.slot,
+	})
 	UI.Refresh()
 end
 
+-- Alle Slots in Bank-Reihenfolge, jeder Container beginnt eine neue Reihe
 local function RefreshBank()
 	local cache = ns.char.cache
 	if cache.time then
 		stand:SetText(L.CACHE_TIME:format(date(L.DATE_FORMAT, cache.time)))
+		freeText:SetText(L.CACHE_FREE:format(cache.free or 0, cache.total or 0))
 	else
 		stand:SetText(L.CACHE_NEVER)
+		freeText:SetText("")
 	end
-	autoCheck:SetChecked(ns.db.autoSwap)
-	swapButton:SetEnabled(ns.bankOpen and Queue.HasWork(ns.char.queues) and not ns.Swap.IsRunning() or false)
 	local q = ns.char.queues
-	for i, s in ipairs(cache.slots) do
-		local b = GetButton(bankButtons, i, content, BANK_SIZE)
-		b.id, b.iconID, b.hint = s.id, s.icon, L.TIP_TOGGLE
-		b:SetScript("OnClick", OnBankButtonClick)
-		SetButton(b, s.icon, s.link, s.count, Queue.Has(q, "toBags", s.id))
-		PlaceGrid(b, i, BANK_COLS, BANK_SIZE, 0, 0)
+	local i, pos = 0, 0
+	for _, c in ipairs(cache.containers) do
+		for slot = 1, c.size do
+			i = i + 1
+			local b = GetButton(bankButtons, i, content)
+			local item = c.slots[slot]
+			b.bag, b.slot, b.item = c.bag, slot, item
+			b.hint = L.TIP_TOGGLE
+			b:SetScript("OnClick", OnBankButtonClick)
+			SetButton(b, item, item and Queue.HasStack(q, "toBags", c.bag, slot))
+			PlaceGrid(b, pos, BANK_COLS)
+			pos = pos + 1
+		end
+		pos = math.ceil(pos / BANK_COLS) * BANK_COLS
 	end
-	HideFrom(bankButtons, #cache.slots + 1)
-	content:SetHeight(math.max(1, math.ceil(#cache.slots / BANK_COLS) * (BANK_SIZE + GAP)))
+	HideFrom(bankButtons, i + 1)
+	content:SetHeight(math.max(1, pos / BANK_COLS * (SIZE + GAP)))
 end
 
 bank:SetScript("OnShow", RefreshBank)
+
+drop:SetScript("OnShow", function()
+	RefreshDrop()
+	if ns.db.bankWithDrop then
+		bank:Show()
+	end
+end)
+drop:SetScript("OnHide", function()
+	if ns.db.bankWithDrop then
+		bank:Hide()
+	end
+end)
+
+-- Alt+Klick auf Taschen-Items -------------------------------------------
+
+local hookedButtons = {} -- Blizzard-Item-Knopf -> eigene Markierung
+
+local function ButtonSlot(button)
+	local ok, bag = pcall(function()
+		if button.GetBagID then
+			return button:GetBagID()
+		end
+		return button:GetParent():GetID()
+	end)
+	if ok then
+		return bag, button:GetID()
+	end
+end
+
+-- Post-Hook: bag/slot erst zur Klickzeit lesen, Knöpfe werden recycelt
+local function OnBagItemClick(button, mouse)
+	if mouse ~= "LeftButton" or not IsAltKeyDown() then
+		return
+	end
+	local bag, slot = ButtonSlot(button)
+	if not Containers.IsBag(bag) or not slot then
+		return
+	end
+	if GetCursorInfo() then
+		ClearCursor()
+	end
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	if not (info and info.itemID) then
+		return
+	end
+	Queue.Toggle(ns.char.queues, "toBank", {
+		id = info.itemID, link = info.hyperlink, icon = info.iconFileID, count = info.stackCount or 1,
+		bag = bag, slot = slot,
+	})
+	UI.Refresh()
+end
+
+local function HookItemButton(button)
+	if hookedButtons[button] or not button.HookScript then
+		return
+	end
+	button:HookScript("OnClick", OnBagItemClick)
+	local mark = button:CreateTexture(nil, "OVERLAY", nil, 7)
+	mark:SetSize(14, 14)
+	mark:SetPoint("TOPLEFT", -2, 2)
+	mark:SetTexture(CHECK_ICON)
+	mark:Hide()
+	hookedButtons[button] = mark
+end
+
+local function ForEachItemButton(frame, fn)
+	if frame.EnumerateValidItems then
+		local ok = pcall(function()
+			for _, button in frame:EnumerateValidItems() do
+				fn(button)
+			end
+		end)
+		if ok then
+			return
+		end
+	end
+	if type(frame.Items) == "table" then
+		for _, button in ipairs(frame.Items) do
+			fn(button)
+		end
+		return
+	end
+	local name = frame:GetName()
+	for i = 1, 40 do
+		local button = name and _G[name .. "Item" .. i]
+		if not button then
+			break
+		end
+		fn(button)
+	end
+end
+
+local bagFrames = {}
+
+-- Neue Knöpfe hooken und die Häkchen der vorgemerkten Stapel setzen
+local function UpdateBagButtons()
+	if not ns.char then
+		return
+	end
+	for _, frame in ipairs(bagFrames) do
+		if frame:IsShown() then
+			ForEachItemButton(frame, HookItemButton)
+		end
+	end
+	local q = ns.char.queues
+	for button, mark in pairs(hookedButtons) do
+		local marked = false
+		if button:IsVisible() then
+			local bag, slot = ButtonSlot(button)
+			marked = Containers.IsBag(bag) and Queue.HasStack(q, "toBank", bag, slot)
+		end
+		mark:SetShown(marked and true or false)
+	end
+end
 
 -- Knopf am Taschenfenster -----------------------------------------------
 
@@ -333,6 +503,7 @@ bagButton:SetScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetText("Mahonebank")
 	GameTooltip:AddLine(L.TIP_BAGBUTTON, 1, 1, 1)
+	GameTooltip:AddLine(L.TIP_ALTCLICK, 0.5, 0.8, 1, true)
 	GameTooltip:Show()
 end)
 bagButton:SetScript("OnLeave", GameTooltip_Hide)
@@ -352,19 +523,28 @@ local function DockTo(frame)
 	bagButton:Show()
 end
 
-local function HookBagFrame(frame)
+local function OnBagFrameShow()
+	UpdateBagButtons()
+	C_Timer.After(0, UpdateBagButtons) -- Knöpfe werden teils erst nach OnShow belegt
+end
+
+local function HookBagFrame(frame, dock)
 	if not frame or not frame.HookScript then
 		return
 	end
-	frame:HookScript("OnShow", DockTo)
-	frame:HookScript("OnHide", function(self)
-		if bagButton.owner == self then
-			bagButton.owner = nil
-			bagButton:Hide()
+	bagFrames[#bagFrames + 1] = frame
+	frame:HookScript("OnShow", OnBagFrameShow)
+	if dock then
+		frame:HookScript("OnShow", DockTo)
+		frame:HookScript("OnHide", function(self)
+			if bagButton.owner == self then
+				bagButton.owner = nil
+				bagButton:Hide()
+			end
+		end)
+		if frame:IsShown() then
+			DockTo(frame)
 		end
-	end)
-	if frame:IsShown() then
-		DockTo(frame)
 	end
 end
 
@@ -388,6 +568,7 @@ function UI.Refresh()
 	if bank:IsShown() then
 		RefreshBank()
 	end
+	UpdateBagButtons()
 end
 
 function UI.ResetPositions()
@@ -399,6 +580,10 @@ end
 function UI.Init()
 	RestorePosition(drop)
 	RestorePosition(bank)
-	HookBagFrame(ContainerFrameCombinedBags)
-	HookBagFrame(ContainerFrame1)
+	HookBagFrame(ContainerFrameCombinedBags, true)
+	HookBagFrame(ContainerFrame1, true)
+	for i = 2, NUM_CONTAINER_FRAMES or 13 do
+		HookBagFrame(_G["ContainerFrame" .. i], false)
+	end
+	UpdateBagButtons()
 end

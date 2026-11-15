@@ -4,12 +4,15 @@ local L = ns.L
 -- Account-weit
 local defaults = {
 	autoSwap = true,
+	bankWithDrop = true, -- Bankfenster öffnet und schließt mit dem Drop-Fenster
 }
 
 -- Pro Charakter
 local charDefaults = {
-	cache = { slots = {} }, -- Bankinhalt beim letzten Besuch, time = Zeitstempel
-	queues = { toBank = {}, toBags = {} },
+	-- Bankinhalt beim letzten Besuch: containers = { {bag, size, slots = {[slot] = item}} },
+	-- free/total = freie und alle Plätze, time = Zeitstempel
+	cache = { containers = {} },
+	queues = { toBank = {}, toBags = {} }, -- vorgemerkte Stapel
 	pos = {}, -- Fensterpositionen nach Framename
 }
 
@@ -31,6 +34,23 @@ local function ApplyDefaults(db, defs)
 		end
 		if type(v) == "table" and type(db[k]) == "table" then
 			ApplyDefaults(db[k], v)
+		end
+	end
+end
+
+-- 0.2.0: Queues pro Stapel statt pro Item-ID, Cache mit leeren Slots je Container
+local function Migrate(db)
+	if db.cache and not db.cache.containers then
+		db.cache = nil
+	end
+	for _, dir in ipairs({ "toBank", "toBags" }) do
+		local list = db.queues and db.queues[dir]
+		if list then
+			for i = #list, 1, -1 do
+				if list[i].bag == nil then
+					table.remove(list, i)
+				end
+			end
 		end
 	end
 end
@@ -74,6 +94,7 @@ events:SetScript("OnEvent", function(self, _, name)
 	end
 	MahonebankDB = MahonebankDB or {}
 	MahonebankCharDB = MahonebankCharDB or {}
+	Migrate(MahonebankCharDB)
 	ApplyDefaults(MahonebankDB, defaults)
 	ApplyDefaults(MahonebankCharDB, charDefaults)
 	ns.db = MahonebankDB

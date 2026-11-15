@@ -1,3 +1,13 @@
+# Mahonebank 0.2.0
+
+- **Per stack instead of per item:** every queue entry is one concrete stack, in both directions. Clicking a stack in the bank window queues exactly that stack; other stacks of the same item stay where they are
+- **Alt+click** an item in your bags (combined or separate bags) to queue that stack for the bank, Alt+click again to unqueue; queued stacks get a check mark. Dragging still works
+- Drop & Swap window: fixed 6-column grid with empty slots, always one free row, grows as you add items
+- "Swap automatically" and "Swap now" moved into the Drop & Swap window, new option "Always open bank too" (default on)
+- Bank window shows all bank slots in order, including empty ones, and "Free: x / y"
+- Fixed: section headers showed no arrow (the font has no "→"); they now use icons
+- Queues and bank cache from 0.1.0 are discarded once (new format)
+
 # Mahonebank 0.1.0
 
 - First version
