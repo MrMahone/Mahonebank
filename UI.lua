@@ -563,7 +563,9 @@ bagButton:SetScript("OnLeave", GameTooltip_Hide)
 local function DockTo(frame)
 	local close = frame.CloseButton or (frame:GetName() and _G[frame:GetName() .. "CloseButton"])
 	bagButton:SetParent(frame)
-	bagButton:SetFrameLevel(frame:GetFrameLevel() + 10)
+	-- Rahmen und Titelleiste liegen in Forever höher als frame+10, daher über den Schließen-Knopf heben
+	bagButton:SetFrameStrata(frame:GetFrameStrata())
+	bagButton:SetFrameLevel(math.max(frame:GetFrameLevel(), close and close:GetFrameLevel() or 0) + 10)
 	bagButton:ClearAllPoints()
 	if close then
 		bagButton:SetPoint("RIGHT", close, "LEFT", -2, 0)
@@ -676,6 +678,11 @@ function UI.DumpBagButton()
 		owner and (owner:GetName() or "?") or "keiner", tostring((bagButton:IsShown())), tostring((bagButton:IsVisible())),
 		tostring((bagButton:GetLeft())), tostring((bagButton:GetTop())), tostring((bagButton:GetFrameLevel())),
 		tostring((bagButton:GetFrameStrata())), tostring(tex)))
+	if owner then
+		local close = owner.CloseButton
+		ns.Print(("Taschenfenster-Level: frame=%s strata=%s close=%s"):format(tostring((owner:GetFrameLevel())),
+			tostring((owner:GetFrameStrata())), close and tostring((close:GetFrameLevel())) or "kein CloseButton"))
+	end
 	local frames = {}
 	for _, frame in ipairs(dockFrames) do
 		frames[#frames + 1] = ("%s shown=%s visible=%s"):format(frame:GetName() or "?",
