@@ -1,0 +1,201 @@
+-- Ermittelt Taschen- und Bank-Container. Die Bank-Struktur von Forever ist
+-- unbekannt, deshalb Bank-Tabs (Retail 11.2+) mit Rückfall auf die klassische Bank.
+local _, ns = ...
+
+local Containers = {}
+ns.Containers = Containers
+
+local function Range(first, last)
+	local list = {}
+	for bag = first, last do
+		list[#list + 1] = bag
+	end
+	return list
+end
+
+local function CharacterBankType()
+	return Enum and Enum.BankType and Enum.BankType.Character
+end
+
+-- Quelle für "→ Bank": alle Taschen inklusive Reagenzientasche
+function Containers.Bags()
+	return Range(0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4)
+end
+
+-- Ziel für "→ Tasche": nur normale Taschen, die Reagenzientasche nimmt nicht alles
+function Containers.BagTargets()
+	return Range(0, NUM_BAG_SLOTS or 4)
+end
+
+local function BankTabs()
+	local bankType = CharacterBankType()
+	if bankType == nil or not (C_Bank and C_Bank.FetchPurchasedBankTabIDs) then
+		return
+	end
+	local ok, ids = pcall(C_Bank.FetchPurchasedBankTabIDs, bankType)
+	if ok and type(ids) == "table" and #ids > 0 then
+		return ids
+	end
+end
+
+local function ClassicBank()
+	local bagIndex = Enum and Enum.BagIndex or {}
+	local list = { bagIndex.Bank or BANK_CONTAINER or -1 }
+	-- Retail zählt die Bankfächer hinter der Reagenzientasche, Classic direkt hinter den Taschen
+	local first = bagIndex.BankBag_1 or (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
+	for i = 0, (NUM_BANKBAGSLOTS or 0) - 1 do
+		list[#list + 1] = first + i
+	end
+	return list
+end
+
+-- Liefert die Bank-Container und die erkannte Variante ("tabs" oder "classic")
+function Containers.Bank()
+	local tabs = BankTabs()
+	if tabs then
+		return tabs, "tabs"
+	end
+	return ClassicBank(), "classic"
+end
+
+function Containers.NumSlots(bag)
+	return C_Container.GetContainerNumSlots(bag) or 0
+end
+
+-- Belegte Slots als Liste { bag, slot, id, count, locked, link, icon }
+function Containers.ReadSlots(list)
+	local slots = {}
+	for _, bag in ipairs(list) do
+		for slot = 1, Containers.NumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			if info and info.itemID then
+				slots[#slots + 1] = {
+					bag = bag,
+					slot = slot,
+					id = info.itemID,
+					count = info.stackCount or 1,
+					locked = info.isLocked and true or false,
+					link = info.hyperlink,
+					icon = info.iconFileID,
+				}
+			end
+		end
+	end
+	return slots
+end
+
+function Containers.FreeSlots(list)
+	local free = 0
+	for _, bag in ipairs(list) do
+		free = free + (C_Container.GetContainerNumFreeSlots(bag) or 0)
+	end
+	return free
+end
+
+-- Momentaufnahme für Queue.NextMove
+function Containers.Snapshot()
+	local bank = Containers.Bank()
+	return {
+		bags = Containers.ReadSlots(Containers.Bags()),
+		bank = Containers.ReadSlots(bank),
+		freeBags = Containers.FreeSlots(Containers.BagTargets()),
+		freeBank = Containers.FreeSlots(bank),
+	}
+end
+
+-- Erster Taschenslot mit dieser Item-ID oder nil
+function Containers.FindInBags(id)
+	for _, s in ipairs(Containers.ReadSlots(Containers.Bags())) do
+		if s.id == id then
+			return s
+		end
+	end
+end
+
+function Containers.CountInBags(id)
+	local n = 0
+	for _, s in ipairs(Containers.ReadSlots(Containers.Bags())) do
+		if s.id == id then
+			n = n + s.count
+		end
+	end
+	return n
+end
+
+-- Bei offener Bank verschiebt UseContainerItem zwischen Tasche und Bank
+function Containers.Use(bag, slot)
+	local bankType = CharacterBankType()
+	if bankType ~= nil then
+		C_Container.UseContainerItem(bag, slot, nil, bankType)
+	else
+		C_Container.UseContainerItem(bag, slot)
+	end
+end
+
+local probe
+function Containers.EventExists(event)
+	if C_EventUtils and C_EventUtils.IsEventValid then
+		return C_EventUtils.IsEventValid(event) and true or false
+	end
+	probe = probe or CreateFrame("Frame")
+	local ok = pcall(probe.RegisterEvent, probe, event)
+	if ok then
+		probe:UnregisterEvent(event)
+	end
+	return ok
+end
+
+local function Join(t)
+	if type(t) ~= "table" then
+		return tostring(t)
+	end
+	local parts = {}
+	for k, v in pairs(t) do
+		parts[#parts + 1] = type(k) == "number" and tostring(v) or (tostring(k) .. "=" .. tostring(v))
+	end
+	return "{" .. table.concat(parts, ", ") .. "}"
+end
+
+-- Für den ersten Ingame-Test: was der Client tatsächlich anbietet
+function Containers.Dump()
+	local P = ns.Print
+	local bank, variant = Containers.Bank()
+	P("Variante: " .. variant .. ", Bank offen: " .. tostring(ns.bankOpen and true or false))
+	P(("NUM_BAG_SLOTS=%s NUM_TOTAL_EQUIPPED_BAG_SLOTS=%s NUM_BANKBAGSLOTS=%s BANK_CONTAINER=%s"):format(
+		tostring(NUM_BAG_SLOTS), tostring(NUM_TOTAL_EQUIPPED_BAG_SLOTS),
+		tostring(NUM_BANKBAGSLOTS), tostring(BANK_CONTAINER)))
+	local bagIndex = Enum and Enum.BagIndex
+	P("Enum.BagIndex: " .. (bagIndex and ("Bank=%s BankBag_1=%s CharacterBankTab_1=%s"):format(
+		tostring(bagIndex.Bank), tostring(bagIndex.BankBag_1), tostring(bagIndex.CharacterBankTab_1)) or "fehlt"))
+	P("Enum.BankType: " .. Join(Enum and Enum.BankType))
+	if C_Bank and C_Bank.FetchViewableBankTypes then
+		P("FetchViewableBankTypes: " .. Join(select(2, pcall(C_Bank.FetchViewableBankTypes))))
+	else
+		P("C_Bank.FetchViewableBankTypes fehlt")
+	end
+	if C_Bank and C_Bank.FetchPurchasedBankTabIDs and CharacterBankType() ~= nil then
+		P("FetchPurchasedBankTabIDs(Character): "
+			.. Join(select(2, pcall(C_Bank.FetchPurchasedBankTabIDs, CharacterBankType()))))
+	else
+		P("C_Bank.FetchPurchasedBankTabIDs oder Enum.BankType fehlt")
+	end
+	local parts = {}
+	for _, bag in ipairs(bank) do
+		parts[#parts + 1] = ("%d:%d/%d"):format(bag, Containers.NumSlots(bag),
+			C_Container.GetContainerNumFreeSlots(bag) or 0)
+	end
+	P("Bank-Container (id:Slots/frei): " .. table.concat(parts, " "))
+	parts = {}
+	for _, bag in ipairs(Containers.Bags()) do
+		parts[#parts + 1] = ("%d:%d/%d"):format(bag, Containers.NumSlots(bag),
+			C_Container.GetContainerNumFreeSlots(bag) or 0)
+	end
+	P("Taschen (id:Slots/frei): " .. table.concat(parts, " "))
+	parts = {}
+	for _, event in ipairs(ns.BANK_EVENTS) do
+		parts[#parts + 1] = event .. "=" .. tostring(Containers.EventExists(event))
+	end
+	P("Events: " .. table.concat(parts, " "))
+	P("Enum.PlayerInteractionType.Banker = " .. tostring(Enum and Enum.PlayerInteractionType
+		and Enum.PlayerInteractionType.Banker))
+end

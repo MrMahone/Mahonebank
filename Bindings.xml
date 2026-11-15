@@ -1,0 +1,6 @@
+<Bindings>
+	<!-- category = Name der Global mit dem Abschnittstitel (Locale.lua) -->
+	<Binding name="MAHONEBANK_TOGGLE" category="BINDING_HEADER_MAHONEBANK">
+		Mahonebank_Toggle()
+	</Binding>
+</Bindings>

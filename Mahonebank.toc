@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Mahonebank |cff88ccffDrop & Swap|r
+## Notes: Drop & Swap: queue items, swap them automatically on your next bank visit.
+## Notes-deDE: Drop & Swap: Items vormerken, beim Bankbesuch automatisch tauschen.
+## Author: Mahone
+## Version: @project-version@
+## SavedVariables: MahonebankDB
+## SavedVariablesPerCharacter: MahonebankCharDB
+
+Locale.lua
+Queue.lua
+Containers.lua
+Swap.lua
+UI.lua
+Core.lua
