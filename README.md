@@ -5,7 +5,7 @@ Bank helper for World of Warcraft: Forever. Queue single stacks in the Drop & Sw
 **Bank In** (bottom) – Alt+click stacks in your bags or drag them into the window.
 On your next bank visit they are swapped automatically, one move at a time, alternating in and out so a full bank still works.
 
-It opens together with your bags (can be turned off), or with the bag icon on your bag window, `/mbank` or a key binding.
+It opens together with your bags (can be turned off; not at merchants, mailbox, auction house or trade), or with the bag icon on your bag window, `/mbank` or a key binding.
 Settings: Esc → Options → AddOns → Mahonebank, or `/mbank options`. `/mbank help` lists all commands.
 
 ## Development

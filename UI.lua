@@ -614,11 +614,44 @@ local function AnyBagFrameShown()
 	return false
 end
 
+-- Fenster, die die Taschen mitöffnen, ohne dass Drop & Swap gebraucht wird
+local INTERACTION_TYPES = { "Merchant", "MailInfo", "Auctioneer", "TradePartner", "GuildBanker", "VoidStorageBanker", "ItemUpgrade", "ScrappingMachine" }
+local INTERACTION_FRAMES = { "MerchantFrame", "MailFrame", "AuctionHouseFrame", "AuctionFrame", "TradeFrame", "GuildBankFrame" }
+
+-- Händler, Post, AH usw. offen? Die Bank selbst zählt nicht, dort ist das Fenster gewollt.
+local function OtherInteractionActive()
+	if ns.bankOpen then
+		return false
+	end
+	local types = Enum and Enum.PlayerInteractionType
+	if ns.interaction ~= nil and types then
+		for _, key in ipairs(INTERACTION_TYPES) do
+			if types[key] ~= nil and types[key] == ns.interaction then
+				return true
+			end
+		end
+	end
+	for _, name in ipairs(INTERACTION_FRAMES) do
+		local frame = _G[name]
+		if frame and frame:IsShown() then
+			return true
+		end
+	end
+	return false
+end
+
+-- Erst im nächsten Frame entscheiden: Interaktions-Event und Taschen-OnShow kommen in wechselnder Reihenfolge
 local function OpenWithBags()
-	if ns.db.openWithBags and not drop:IsShown() then
+	if not ns.db.openWithBags or drop:IsShown() then
+		return
+	end
+	C_Timer.After(0, function()
+		if drop:IsShown() or not AnyBagFrameShown() or OtherInteractionActive() then
+			return
+		end
 		drop:Show()
 		openedByBags = true
-	end
+	end)
 end
 
 -- Erst im nächsten Frame prüfen: beim Umschalten der Taschen geht eins zu und das nächste auf

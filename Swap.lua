@@ -199,6 +199,12 @@ events:SetScript("OnEvent", function(_, event, arg)
 	if not ns.char then
 		return
 	end
+	-- Laufende NPC-Interaktion merken (Händler, Post, AH …), damit die Taschen-Kopplung sie erkennt
+	if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
+		ns.interaction = arg
+	elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" and ns.interaction == arg then
+		ns.interaction = nil
+	end
 	if event == "BANKFRAME_OPENED" or (event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and IsBanker(arg)) then
 		BankOpened()
 	elseif event == "BANKFRAME_CLOSED" or (event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" and IsBanker(arg)) then
