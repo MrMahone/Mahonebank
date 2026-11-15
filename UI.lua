@@ -71,7 +71,7 @@ local function MakeCheck(parent, label, onClick)
 	local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
 	c:SetSize(24, 24)
 	c:SetScript("OnClick", onClick)
-	c.label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	c.label = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- am Knopf, damit es mit ihm verschwindet
 	c.label:SetPoint("LEFT", c, "RIGHT", 2, 0)
 	c.label:SetText(label)
 	return c
@@ -299,7 +299,7 @@ local status = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 status:SetWidth(DROP_INNER)
 status:SetJustifyH("LEFT")
 
-local optionChecks = {
+local dropChecks = {
 	MakeOptionCheck(drop, "autoSwap", L.AUTO),
 	MakeOptionCheck(drop, "bankWithDrop", L.BANK_WITH_DROP),
 	MakeOptionCheck(drop, "openWithBags", L.OPEN_WITH_BAGS),
@@ -318,9 +318,9 @@ local function LayoutFooter()
 	local open = ns.db.showOptions
 	local tex = open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up"
 	optionsToggle:SetNormalTexture(tex)
-	for i, check in ipairs(optionChecks) do
+	for i, check in ipairs(dropChecks) do
 		check:ClearAllPoints()
-		check:SetPoint("BOTTOMLEFT", PAD - 4, PAD + 46 + (#optionChecks - i) * 24)
+		check:SetPoint("BOTTOMLEFT", PAD - 4, PAD + 46 + (#dropChecks - i) * 24)
 		check:SetShown(open)
 	end
 	status:ClearAllPoints()
