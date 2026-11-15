@@ -193,7 +193,10 @@ end
 -- Drop-Fenster ----------------------------------------------------------
 
 local DROP_INNER = DROP_COLS * (SIZE + GAP) - GAP
-local BOTTOM_HEIGHT = PAD + 118 -- Statuszeile, drei Checkboxen, Knopfzeile
+-- Fußbereich: Knopfzeile, Optionen-Schalter, (aufgeklappt) drei Checkboxen, Statuszeile
+local function BottomHeight()
+	return PAD + (ns.db.showOptions and 142 or 68)
+end
 local drop = MakeWindow("MahonebankDropFrame", DROP_INNER + PAD * 2, 300, L.DROP_TITLE)
 
 local function BagEntry(s)
@@ -293,13 +296,41 @@ local function OnQueueButtonClick(self, button)
 end
 
 local status = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-status:SetPoint("BOTTOMLEFT", PAD, PAD + 98)
 status:SetWidth(DROP_INNER)
 status:SetJustifyH("LEFT")
 
-MakeOptionCheck(drop, "autoSwap", L.AUTO):SetPoint("BOTTOMLEFT", PAD - 4, PAD + 70)
-MakeOptionCheck(drop, "bankWithDrop", L.BANK_WITH_DROP):SetPoint("BOTTOMLEFT", PAD - 4, PAD + 46)
-MakeOptionCheck(drop, "openWithBags", L.OPEN_WITH_BAGS):SetPoint("BOTTOMLEFT", PAD - 4, PAD + 22)
+local optionChecks = {
+	MakeOptionCheck(drop, "autoSwap", L.AUTO),
+	MakeOptionCheck(drop, "bankWithDrop", L.BANK_WITH_DROP),
+	MakeOptionCheck(drop, "openWithBags", L.OPEN_WITH_BAGS),
+}
+
+-- Aufklapp-Schalter für die Optionen, Zustand account-weit gemerkt
+local optionsToggle = CreateFrame("Button", nil, drop)
+optionsToggle:SetSize(14, 14)
+optionsToggle:SetPoint("BOTTOMLEFT", PAD, PAD + 26)
+optionsToggle:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+local optionsLabel = optionsToggle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+optionsLabel:SetPoint("LEFT", optionsToggle, "RIGHT", 4, 0)
+optionsLabel:SetText(L.OPTIONS)
+
+local function LayoutFooter()
+	local open = ns.db.showOptions
+	local tex = open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up"
+	optionsToggle:SetNormalTexture(tex)
+	for i, check in ipairs(optionChecks) do
+		check:ClearAllPoints()
+		check:SetPoint("BOTTOMLEFT", PAD - 4, PAD + 46 + (#optionChecks - i) * 24)
+		check:SetShown(open)
+	end
+	status:ClearAllPoints()
+	status:SetPoint("BOTTOMLEFT", PAD, PAD + (open and 122 or 48))
+end
+
+optionsToggle:SetScript("OnClick", function()
+	ns.db.showOptions = not ns.db.showOptions
+	UI.Refresh()
+end)
 
 local bankButton = CreateFrame("Button", nil, drop, "UIPanelButtonTemplate")
 bankButton:SetSize(80, 22)
@@ -360,7 +391,8 @@ local function RefreshDrop()
 	for _, sec in ipairs(sections) do
 		y = RefreshSection(sec, y)
 	end
-	drop:SetHeight(-y + BOTTOM_HEIGHT)
+	LayoutFooter()
+	drop:SetHeight(-y + BottomHeight())
 	local q = ns.char.queues
 	if ns.Swap.IsRunning() then
 		local stored, fetched = ns.Swap.Progress()

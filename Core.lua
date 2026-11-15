@@ -6,6 +6,7 @@ local defaults = {
 	autoSwap = true,
 	bankWithDrop = true, -- Bankfenster öffnet und schließt mit dem Drop-Fenster
 	openWithBags = true, -- Drop-Fenster öffnet und schließt mit den Taschen
+	showOptions = false, -- Optionen im Drop-Fenster aufgeklappt
 }
 
 -- Pro Charakter
