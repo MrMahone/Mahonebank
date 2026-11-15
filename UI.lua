@@ -341,24 +341,7 @@ local function OnBankButtonClick(self, button)
 	UI.Refresh()
 end
 
-local tabLabels = {}
-
--- Raster eines Containers: gelesen, sonst das eines gleich großen Containers, sonst 8 Spalten
-local function LayoutFor(cache, c)
-	local layout = cache.layouts[c.bag]
-	if layout then
-		return layout
-	end
-	for _, other in ipairs(cache.containers) do
-		local l = cache.layouts[other.bag]
-		if l and other.size == c.size then
-			return l
-		end
-	end
-	return Layout.Default(c.size)
-end
-
--- Alle Slots wie in Blizzards Bankfenster angeordnet, Container untereinander
+-- Alle Bank-Slots in EINEM Raster wie in Blizzards Bankfenster, leere Slots an ihrer Stelle
 local function RefreshBank()
 	local cache = ns.char.cache
 	if cache.time then
@@ -369,43 +352,25 @@ local function RefreshBank()
 		freeText:SetText("")
 	end
 	local q = ns.char.queues
-	local i, y, maxCols = 0, 0, 1
-	for n, c in ipairs(cache.containers) do
-		local label = tabLabels[n]
-		if cache.variant == "tabs" then
-			if not label then
-				label = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-				tabLabels[n] = label
-			end
-			label:ClearAllPoints()
-			label:SetPoint("TOPLEFT", 0, y)
-			label:SetText(L.TAB:format(n))
-			label:Show()
-			y = y - 16
-		elseif label then
-			label:Hide()
-		end
-		local placed, rows, cols = Layout.Place(LayoutFor(cache, c), c.size)
-		maxCols = math.max(maxCols, cols)
+	local layout = Layout.Choose(cache.layout, cache.containers, cache.layoutCols)
+	local i = 0
+	for _, c in ipairs(cache.containers) do
 		for slot = 1, c.size do
 			i = i + 1
 			local b = GetButton(bankButtons, i, content)
 			local item = c.slots[slot]
+			local p = layout.map[Layout.Key(c.bag, slot)]
 			b.bag, b.slot, b.item = c.bag, slot, item
 			b.hint = L.TIP_TOGGLE
 			b:SetScript("OnClick", OnBankButtonClick)
 			SetButton(b, item, item and Queue.HasStack(q, "toBags", c.bag, slot))
 			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", (placed[slot].col - 1) * (SIZE + GAP), y - (placed[slot].row - 1) * (SIZE + GAP))
+			b:SetPoint("TOPLEFT", (p.col - 1) * (SIZE + GAP), (1 - p.row) * (SIZE + GAP))
 		end
-		y = y - GridHeight(rows) - 10
-	end
-	for n = #cache.containers + 1, #tabLabels do
-		tabLabels[n]:Hide()
 	end
 	HideFrom(bankButtons, i + 1)
-	local inner = maxCols * (SIZE + GAP) - GAP
-	content:SetSize(inner, math.max(1, -y))
+	local inner = layout.cols * (SIZE + GAP) - GAP
+	content:SetSize(inner, math.max(1, layout.rows * (SIZE + GAP)))
 	bank:SetWidth(math.max(MIN_BANK_WIDTH, inner + PAD * 2 + 24))
 end
 

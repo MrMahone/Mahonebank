@@ -67,10 +67,6 @@ eq("lücken Slot 6", at(l, 6), "1,6")
 eq("lücken Slot 13", at(l, 13), "2,5")
 eq("lücken Slot 5 fehlt", at(l, 5), "-")
 eq("lücken Richtung", l.order, "rows")
-local placed, rows = Layout.Place(l, 24)
-eq("place fehlender Slot darunter", placed[5].row .. "," .. placed[5].col, "4,1")
-eq("place zweiter fehlender", placed[12].row .. "," .. placed[12].col, "4,2")
-eq("place Zeilen", rows, 4)
 
 -- Richtung nur aus benachbarten Slots: 1 und 9 stehen übereinander, 9 und 10 nebeneinander
 local sparse = grid(10, 8)
@@ -80,12 +76,72 @@ eq("richtung mit lücke", l.order, "rows")
 -- Ungültige Punkte (Knopf noch nicht positioniert) werden ignoriert
 eq("ohne Punkte", Layout.FromPoints({ { slot = 1 } }), nil)
 
--- Rückfall: 8 Spalten zeilenweise
-l = Layout.Default(28)
-eq("default Spalten", l.cols, 8)
-eq("default Zeilen", l.rows, 4)
-eq("default Slot 9", at(l, 9), "2,1")
-eq("default Richtung", l.order, "rows")
+-- Forever-Bank: Hauptbank 48, Fach 5 mit 6, Fach 6 mit 8 Slots
+local bank = { { bag = -1, size = 48 }, { bag = 5, size = 6 }, { bag = 6, size = 8 } }
+local function cell(layout, bag, slot)
+	local p = layout.map[Layout.Key(bag, slot)]
+	return p and (p.row .. "," .. p.col) or "-"
+end
+
+-- Rückfall-Verkettung: fortlaufend, Zeile 7 gemischt aus beiden Fächern
+l = Layout.Chain(bank)
+eq("kette Spalten", l.cols, 8)
+eq("kette Zeilen", l.rows, 8)
+eq("kette Hauptbank letzter", cell(l, -1, 48), "6,8")
+eq("kette Fach 5 erster", cell(l, 5, 1), "7,1")
+eq("kette Fach 5 letzter", cell(l, 5, 6), "7,6")
+eq("kette Fach 6 erster", cell(l, 6, 1), "7,7")
+eq("kette Fach 6 zweiter", cell(l, 6, 2), "7,8")
+eq("kette Fach 6 dritter", cell(l, 6, 3), "8,1")
+eq("kette Fach 6 letzter", cell(l, 6, 8), "8,6")
+eq("kette Richtung", l.order, "rows")
+eq("kette eigene Spalten", Layout.Chain(bank, 7).rows, 9)
+
+-- Globales Raster aus Positionen über mehrere Container
+local function pointsFrom(layout, swap)
+	local pts = {}
+	for key, p in pairs(layout.map) do
+		local row, col = p.row, p.col
+		if swap then
+			row, col = col, row
+		end
+		pts[#pts + 1] = { key = key, seq = p.seq, x = 100 + (col - 1) * 41, y = 500 - (row - 1) * 41 }
+	end
+	return pts
+end
+l = Layout.FromPoints(pointsFrom(Layout.Chain(bank)))
+eq("global Spalten", l.cols, 8)
+eq("global Zeilen", l.rows, 8)
+eq("global Fach 6 zweiter", cell(l, 6, 2), "7,8")
+eq("global Fach 6 dritter", cell(l, 6, 3), "8,1")
+eq("global Richtung", l.order, "rows")
+eq("global keine Überlappung", Layout.HasOverlap(l), false)
+-- Blizzard füllt anders (spaltenweise): das Raster folgt den Positionen
+l = Layout.FromPoints(pointsFrom(Layout.Chain(bank), true))
+eq("global spaltenweise Spalten", l.cols, 8)
+eq("global spaltenweise Fach 5 erster", cell(l, 5, 1), "1,7")
+eq("global spaltenweise Richtung", l.order, "cols")
+eq("letzter in Sortierung", Layout.Sorted(l)[62].key, "6:8")
+
+-- Überlappung: zwei Slots an derselben Stelle (getrennte Fenster)
+l = Layout.FromPoints({
+	{ key = "-1:1", seq = 1, x = 100, y = 500 },
+	{ key = "5:1", seq = 2, x = 101, y = 499 },
+})
+eq("überlappung", Layout.HasOverlap(l), true)
+
+-- Auswahl: vollständiges gelesenes Raster, sonst Verkettung mit gelesener Spaltenzahl
+local scanned = Layout.FromPoints(pointsFrom(Layout.Chain(bank), true))
+local chosen, origin = Layout.Choose(scanned, bank, 8)
+eq("wahl live", origin, "live")
+eq("wahl live Raster", cell(chosen, 5, 1), "1,7")
+local bigger = { bank[1], bank[2], { bag = 6, size = 12 } } -- Fach getauscht, mehr Slots
+chosen, origin = Layout.Choose(scanned, bigger, 8)
+eq("wahl unvollständig", origin, "chain")
+eq("wahl kette Spalten", chosen.cols, 8)
+eq("wahl kette Zeilen", chosen.rows, 9)
+chosen, origin = Layout.Choose(nil, bank, nil)
+eq("wahl ohne Scan", origin .. " " .. chosen.cols, "chain 8")
 
 if failed > 0 then
 	print(failed .. " Test(s) fehlgeschlagen")

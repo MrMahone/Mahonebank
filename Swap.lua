@@ -168,11 +168,16 @@ local function UpdateCache()
 	cache.time = time()
 end
 
--- Raster aus Blizzards Bankfenster übernehmen; nicht gefundene Container behalten ihr altes Layout
+-- Raster aus Blizzards Bankfenster übernehmen; ohne vollständigen Scan bleibt der alte
+-- Stand, die gelesene Spaltenzahl dient dann der Verkettung als Rückfall
 local function ScanLayout()
-	local layouts = Containers.ScanBankLayout()
-	for bag, layout in pairs(layouts) do
-		ns.char.cache.layouts[bag] = layout
+	local layout, info = Containers.ScanBankLayout()
+	local cache = ns.char.cache
+	if layout then
+		cache.layout = layout
+	end
+	if info.cols then
+		cache.layoutCols = layout and layout.cols or cache.layoutCols or info.cols
 	end
 	ns.UI.Refresh()
 end
