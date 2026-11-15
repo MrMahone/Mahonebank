@@ -5,6 +5,7 @@ local L = ns.L
 local defaults = {
 	autoSwap = true,
 	bankWithDrop = true, -- Bankfenster öffnet und schließt mit dem Drop-Fenster
+	openWithBags = true, -- Drop-Fenster öffnet und schließt mit den Taschen
 }
 
 -- Pro Charakter
@@ -73,9 +74,13 @@ SlashCmdList.MAHONEBANK = function(msg)
 	elseif cmd == "bank" then
 		ns.UI.ToggleBank()
 	elseif cmd == "auto" then
-		ns.db.autoSwap = not ns.db.autoSwap
+		ns.UI.SetOption("autoSwap", not ns.db.autoSwap)
 		ns.Print(ns.db.autoSwap and L.AUTO_ON or L.AUTO_OFF)
-		ns.UI.Refresh()
+	elseif cmd == "bags" then
+		ns.UI.SetOption("openWithBags", not ns.db.openWithBags)
+		ns.Print(ns.db.openWithBags and L.BAGS_ON or L.BAGS_OFF)
+	elseif cmd == "options" then
+		ns.UI.OpenOptions()
 	elseif cmd == "clear" then
 		ns.Queue.Clear(ns.char.queues)
 		ns.Print(L.CLEARED)

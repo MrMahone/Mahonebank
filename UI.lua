@@ -76,6 +76,30 @@ local function MakeCheck(parent, label, onClick)
 	return c
 end
 
+-- Options-Checkboxen: Drop-Fenster und Einstellungs-Panel zeigen dieselbe Einstellung
+local optionChecks = {}
+
+local function SyncOptions()
+	for _, c in ipairs(optionChecks) do
+		c:SetChecked(ns.db[c.option] and true or false)
+	end
+end
+
+-- Einziger Weg, eine Option zu ändern; hält alle Checkboxen synchron
+function UI.SetOption(key, value)
+	ns.db[key] = value and true or false
+	SyncOptions()
+end
+
+local function MakeOptionCheck(parent, key, label)
+	local c = MakeCheck(parent, label, function(self)
+		UI.SetOption(key, self:GetChecked())
+	end)
+	c.option = key
+	optionChecks[#optionChecks + 1] = c
+	return c
+end
+
 -- Item-Knöpfe -----------------------------------------------------------
 
 local function ShowTooltip(self)
@@ -168,7 +192,7 @@ end
 -- Drop-Fenster ----------------------------------------------------------
 
 local DROP_INNER = DROP_COLS * (SIZE + GAP) - GAP
-local BOTTOM_HEIGHT = PAD + 94 -- Statuszeile, zwei Checkboxen, Knopfzeile
+local BOTTOM_HEIGHT = PAD + 118 -- Statuszeile, drei Checkboxen, Knopfzeile
 local drop = MakeWindow("MahonebankDropFrame", DROP_INNER + PAD * 2, 300, L.DROP_TITLE)
 
 local function BagEntry(s)
@@ -268,19 +292,13 @@ local function OnQueueButtonClick(self, button)
 end
 
 local status = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-status:SetPoint("BOTTOMLEFT", PAD, PAD + 74)
+status:SetPoint("BOTTOMLEFT", PAD, PAD + 98)
 status:SetWidth(DROP_INNER)
 status:SetJustifyH("LEFT")
 
-local autoCheck = MakeCheck(drop, L.AUTO, function(self)
-	ns.db.autoSwap = self:GetChecked() and true or false
-end)
-autoCheck:SetPoint("BOTTOMLEFT", PAD - 4, PAD + 46)
-
-local withCheck = MakeCheck(drop, L.BANK_WITH_DROP, function(self)
-	ns.db.bankWithDrop = self:GetChecked() and true or false
-end)
-withCheck:SetPoint("BOTTOMLEFT", PAD - 4, PAD + 22)
+MakeOptionCheck(drop, "autoSwap", L.AUTO):SetPoint("BOTTOMLEFT", PAD - 4, PAD + 70)
+MakeOptionCheck(drop, "bankWithDrop", L.BANK_WITH_DROP):SetPoint("BOTTOMLEFT", PAD - 4, PAD + 46)
+MakeOptionCheck(drop, "openWithBags", L.OPEN_WITH_BAGS):SetPoint("BOTTOMLEFT", PAD - 4, PAD + 22)
 
 local bankButton = CreateFrame("Button", nil, drop, "UIPanelButtonTemplate")
 bankButton:SetSize(80, 22)
@@ -351,8 +369,7 @@ local function RefreshDrop()
 	else
 		status:SetText(L.STATUS_EMPTY)
 	end
-	autoCheck:SetChecked(ns.db.autoSwap)
-	withCheck:SetChecked(ns.db.bankWithDrop)
+	SyncOptions()
 	swapButton:SetEnabled(ns.bankOpen and Queue.HasWork(q) and not ns.Swap.IsRunning() or false)
 end
 
@@ -426,7 +443,10 @@ drop:SetScript("OnShow", function()
 		bank:Show()
 	end
 end)
+local openedByBags = false -- Drop-Fenster wurde von den Taschen geöffnet und schließt mit ihnen
+
 drop:SetScript("OnHide", function()
+	openedByBags = false
 	if ns.db.bankWithDrop then
 		bank:Hide()
 	end
@@ -548,13 +568,41 @@ local function OnBagFrameShow()
 	C_Timer.After(0, UpdateBagButtons) -- Knöpfe werden teils erst nach OnShow belegt
 end
 
+-- Ist noch irgendein Taschenfenster des Spielers offen? (Bankfächer zählen nicht)
+local function AnyBagFrameShown()
+	for _, frame in ipairs(bagFrames) do
+		if frame:IsShown() and (frame == ContainerFrameCombinedBags or Containers.IsBag(frame:GetID())) then
+			return true
+		end
+	end
+	return false
+end
+
+local function OpenWithBags()
+	if ns.db.openWithBags and not drop:IsShown() then
+		drop:Show()
+		openedByBags = true
+	end
+end
+
+-- Erst im nächsten Frame prüfen: beim Umschalten der Taschen geht eins zu und das nächste auf
+local function CloseWithBags()
+	C_Timer.After(0, function()
+		if openedByBags and not AnyBagFrameShown() then
+			drop:Hide()
+		end
+	end)
+end
+
 local function HookBagFrame(frame, dock)
 	if not frame or not frame.HookScript then
 		return
 	end
 	bagFrames[#bagFrames + 1] = frame
 	frame:HookScript("OnShow", OnBagFrameShow)
+	frame:HookScript("OnHide", CloseWithBags)
 	if dock then
+		frame:HookScript("OnShow", OpenWithBags)
 		frame:HookScript("OnShow", DockTo)
 		frame:HookScript("OnHide", function(self)
 			if bagButton.owner == self then
@@ -570,6 +618,7 @@ end
 
 -- Öffentlich ------------------------------------------------------------
 
+-- Manuell geöffnet bleibt das Fenster offen: OpenWithBags markiert nur, was es selbst öffnet
 function UI.ToggleDrop()
 	drop:SetShown(not drop:IsShown())
 end
@@ -597,9 +646,61 @@ function UI.ResetPositions()
 	RestorePosition(bank)
 end
 
+-- Einstellungs-Panel (Esc → Optionen → AddOns) ------------------------
+
+local panel = CreateFrame("Frame", "MahonebankOptionsPanel")
+local category
+
+local function BuildPanel()
+	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -16)
+	title:SetText(L.DROP_TITLE)
+	local y = -48
+	for _, opt in ipairs({ { "autoSwap", L.AUTO }, { "bankWithDrop", L.BANK_WITH_DROP }, { "openWithBags", L.OPEN_WITH_BAGS } }) do
+		MakeOptionCheck(panel, opt[1], opt[2]):SetPoint("TOPLEFT", 12, y)
+		y = y - 28
+	end
+	local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	reset:SetSize(220, 22)
+	reset:SetPoint("TOPLEFT", 16, y - 8)
+	reset:SetText(L.RESET_POSITIONS)
+	reset:SetScript("OnClick", function()
+		UI.ResetPositions()
+		ns.Print(L.RESET)
+	end)
+	local help = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	help:SetPoint("TOPLEFT", 16, y - 48)
+	help:SetWidth(560)
+	help:SetJustifyH("LEFT")
+	help:SetText(table.concat(L.HELP, "\n"))
+	panel:SetScript("OnShow", SyncOptions)
+end
+
+-- Neue Settings-API, sonst die alte Interface-Optionen-Liste
+local function RegisterPanel()
+	if Settings and Settings.RegisterCanvasLayoutCategory then
+		category = Settings.RegisterCanvasLayoutCategory(panel, "Mahonebank")
+		Settings.RegisterAddOnCategory(category)
+	elseif InterfaceOptions_AddCategory then
+		panel.name = "Mahonebank"
+		InterfaceOptions_AddCategory(panel)
+	end
+end
+
+function UI.OpenOptions()
+	if category and Settings and Settings.OpenToCategory then
+		local id = category.GetID and category:GetID() or category.ID
+		pcall(Settings.OpenToCategory, id)
+	elseif InterfaceOptionsFrame_OpenToCategory then
+		InterfaceOptionsFrame_OpenToCategory(panel)
+	end
+end
+
 function UI.Init()
 	RestorePosition(drop)
 	RestorePosition(bank)
+	BuildPanel()
+	RegisterPanel()
 	HookBagFrame(ContainerFrameCombinedBags, true)
 	HookBagFrame(ContainerFrame1, true)
 	for i = 2, NUM_CONTAINER_FRAMES or 13 do
