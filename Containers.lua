@@ -337,6 +337,7 @@ function Containers.Dump()
 	P("Enum.PlayerInteractionType.Banker = " .. tostring(Enum and Enum.PlayerInteractionType
 		and Enum.PlayerInteractionType.Banker))
 	Containers.DumpLayout()
+	ns.UI.DumpBagButton()
 end
 
 local function LayoutEntries(list)

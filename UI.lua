@@ -14,7 +14,8 @@ local SIZE = 37 -- Slotgröße wie in den Blizzard-Taschen
 local GAP = 4
 local DROP_COLS = 6
 local MIN_BANK_WIDTH = 300 -- Platz für Stand und Frei-Anzeige im Kopf
-local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_10_Blue"
+local BAG_BUTTON_SIZE = 18 -- passt in die Titelleiste des Taschenfensters
+local BAG_BUTTON_BORDER = "Interface\\Buttons\\UI-Quickslot2"
 local BANK_ICON = "Interface\\Icons\\INV_Box_02"
 local BAGS_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
 local HEAD_ICON = 18
@@ -529,12 +530,22 @@ end
 
 -- Knopf am Taschenfenster -----------------------------------------------
 
+-- Bank-Icon wie im Drop-Fenster, dunkle Fläche und Aktionsknopf-Rahmen darum
 local bagButton = CreateFrame("Button", "MahonebankBagButton", UIParent)
-bagButton:SetSize(20, 20)
+bagButton:SetSize(BAG_BUTTON_SIZE, BAG_BUTTON_SIZE)
 bagButton:Hide()
+local bagBack = bagButton:CreateTexture(nil, "BACKGROUND")
+bagBack:SetPoint("TOPLEFT", -2, 2)
+bagBack:SetPoint("BOTTOMRIGHT", 2, -2)
+bagBack:SetColorTexture(0, 0, 0, 0.8)
 local bagIcon = bagButton:CreateTexture(nil, "ARTWORK")
 bagIcon:SetAllPoints()
-bagIcon:SetTexture(BAG_ICON)
+bagIcon:SetTexture(BANK_ICON)
+bagIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+local bagBorder = bagButton:CreateTexture(nil, "OVERLAY")
+bagBorder:SetPoint("CENTER")
+bagBorder:SetSize(BAG_BUTTON_SIZE * 1.8, BAG_BUTTON_SIZE * 1.8)
+bagBorder:SetTexture(BAG_BUTTON_BORDER)
 bagButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 bagButton:SetScript("OnClick", function()
 	UI.ToggleDrop()
@@ -561,6 +572,29 @@ local function DockTo(frame)
 	end
 	bagButton.owner = frame
 	bagButton:Show()
+end
+
+local dockFrames = {} -- Reihenfolge = Vorrang: kombinierter Rucksack vor der Einzeltasche
+
+-- An das erste wirklich sichtbare Taschenfenster docken. IsVisible statt IsShown:
+-- im Kombi-Modus kann ContainerFrame1 "shown" sein, ohne zu sehen zu sein.
+local function Redock()
+	for _, frame in ipairs(dockFrames) do
+		if frame:IsVisible() then
+			if bagButton.owner ~= frame or not bagButton:IsShown() then
+				DockTo(frame)
+			end
+			return
+		end
+	end
+	bagButton.owner = nil
+	bagButton:Hide()
+end
+
+-- Sofort und nochmal im nächsten Frame, falls Blizzard die Fenster nacheinander umschaltet
+local function RedockSoon()
+	Redock()
+	C_Timer.After(0, Redock)
 end
 
 local function OnBagFrameShow()
@@ -602,17 +636,11 @@ local function HookBagFrame(frame, dock)
 	frame:HookScript("OnShow", OnBagFrameShow)
 	frame:HookScript("OnHide", CloseWithBags)
 	if dock then
+		dockFrames[#dockFrames + 1] = frame
 		frame:HookScript("OnShow", OpenWithBags)
-		frame:HookScript("OnShow", DockTo)
-		frame:HookScript("OnHide", function(self)
-			if bagButton.owner == self then
-				bagButton.owner = nil
-				bagButton:Hide()
-			end
-		end)
-		if frame:IsShown() then
-			DockTo(frame)
-		end
+		frame:HookScript("OnShow", RedockSoon)
+		frame:HookScript("OnHide", RedockSoon)
+		Redock()
 	end
 end
 
@@ -638,6 +666,22 @@ function UI.Refresh()
 		RefreshBank()
 	end
 	UpdateBagButtons()
+end
+
+-- Für /mbank dump: wo der Bagknopf hängt und ob er zu sehen ist
+function UI.DumpBagButton()
+	local owner = bagButton.owner
+	local tex = (bagIcon.GetTextureFileID and bagIcon:GetTextureFileID()) or (bagIcon:GetTexture())
+	ns.Print(("Bagknopf: owner=%s shown=%s visible=%s pos=%s,%s level=%s strata=%s textur=%s"):format(
+		owner and (owner:GetName() or "?") or "keiner", tostring((bagButton:IsShown())), tostring((bagButton:IsVisible())),
+		tostring((bagButton:GetLeft())), tostring((bagButton:GetTop())), tostring((bagButton:GetFrameLevel())),
+		tostring((bagButton:GetFrameStrata())), tostring(tex)))
+	local frames = {}
+	for _, frame in ipairs(dockFrames) do
+		frames[#frames + 1] = ("%s shown=%s visible=%s"):format(frame:GetName() or "?",
+			tostring((frame:IsShown())), tostring((frame:IsVisible())))
+	end
+	ns.Print("Taschenfenster: " .. (#frames > 0 and table.concat(frames, ", ") or "keine gefunden"))
 end
 
 function UI.ResetPositions()
