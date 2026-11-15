@@ -19,7 +19,7 @@ local BANK_ICON = "Interface\\Icons\\INV_Box_02"
 local BAGS_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
 local HEAD_ICON = 18
 -- Pfeil als Textur, die WoW-Schriften haben kein "→"; erster Pfad, den der Client kennt
-local ARROW_TEXTURES = { "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", "Interface\\ChatFrame\\ChatFrameExpandArrow" }
+local ARROW_SIZE = 22
 local CHECK_ICON = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local EMPTY_ATLAS = "bags-item-slot64"
 local EMPTY_TEXTURE = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
@@ -203,22 +203,13 @@ local function HeadIcon(path)
 	return tex
 end
 
--- Pfeil nach rechts, für links gespiegelt
+-- Pfeil als großes »/« – beide Zeichen liegen in Windows-1252, anders als →
 local function HeadArrow(pointsLeft)
-	local tex = drop:CreateTexture(nil, "ARTWORK")
-	tex:SetSize(HEAD_ICON, HEAD_ICON)
-	for _, path in ipairs(ARROW_TEXTURES) do
-		tex:SetTexture(path)
-		if (tex.GetTextureFileID and tex:GetTextureFileID()) or tex:GetTexture() then
-			break
-		end
-	end
-	if pointsLeft then
-		tex:SetTexCoord(0.85, 0.15, 0.15, 0.85)
-	else
-		tex:SetTexCoord(0.15, 0.85, 0.15, 0.85)
-	end
-	return tex
+	local fs = drop:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	local font, _, flags = fs:GetFont()
+	fs:SetFont(font, ARROW_SIZE, flags)
+	fs:SetText(pointsLeft and "\194\171" or "\194\187")
+	return fs
 end
 
 -- Kopfzeile: Bank links, Tasche rechts, der Pfeil zeigt die Richtung.
