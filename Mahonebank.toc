@@ -6,6 +6,7 @@
 ## Version: @project-version@
 ## SavedVariables: MahonebankDB
 ## SavedVariablesPerCharacter: MahonebankCharDB
+## X-Curse-Project-ID: 1807293
 
 Locale.lua
 Queue.lua
