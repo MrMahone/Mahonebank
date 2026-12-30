@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Mahonebank |cff88ccffDrop & Swap|r
-## Notes: Drop & Swap: queue items, swap them automatically on your next bank visit.
-## Notes-deDE: Drop & Swap: Items vormerken, beim Bankbesuch automatisch tauschen.
+## Notes: Drop & Swap: queue items, swap them automatically on your next bank visit. Bags, bank and gold of all your characters.
+## Notes-deDE: Drop & Swap: Items vormerken, beim Bankbesuch automatisch tauschen. Taschen, Bank und Gold aller Charaktere.
 ## Author: Mahone
 ## Version: @project-version@
 ## SavedVariables: MahonebankDB
@@ -11,7 +11,10 @@
 Locale.lua
 Queue.lua
 Layout.lua
+Alts.lua
 Containers.lua
 Swap.lua
+Roster.lua
 UI.lua
+AltView.lua
 Core.lua

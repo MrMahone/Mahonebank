@@ -13,7 +13,7 @@ local PAD = 12
 local SIZE = 37 -- Slotgröße wie in den Blizzard-Taschen
 local GAP = 4
 local DROP_COLS = 6
-local MIN_BANK_WIDTH = 300 -- Platz für Stand und Frei-Anzeige im Kopf
+local MIN_BANK_WIDTH = 380 -- Platz für Stand und Frei-Anzeige im Kopf und 8 Spalten der Twink-Ansicht
 local BAG_BUTTON_SIZE = 18 -- passt in die Titelleiste des Taschenfensters
 local BAG_BUTTON_BORDER = "Interface\\Buttons\\UI-Quickslot2"
 local BANK_ICON = "Interface\\Icons\\INV_Box_02"
@@ -185,6 +185,9 @@ local function HideFrom(pool, first)
 		pool[i]:Hide()
 	end
 end
+
+-- Für die Twink-Ansicht (AltView.lua)
+UI.Items = { Get = GetButton, Set = SetButton, HideFrom = HideFrom, SIZE = SIZE, GAP = GAP, PAD = PAD }
 
 local function GridHeight(rows)
 	return rows * (SIZE + GAP) - GAP
@@ -772,7 +775,7 @@ local function BuildPanel()
 	title:SetPoint("TOPLEFT", 16, -16)
 	title:SetText(L.DROP_TITLE)
 	local y = -48
-	for _, opt in ipairs({ { "autoSwap", L.AUTO }, { "bankWithDrop", L.BANK_WITH_DROP }, { "openWithBags", L.OPEN_WITH_BAGS } }) do
+	for _, opt in ipairs({ { "autoSwap", L.AUTO }, { "bankWithDrop", L.BANK_WITH_DROP }, { "openWithBags", L.OPEN_WITH_BAGS }, { "tooltip", L.TOOLTIP } }) do
 		MakeOptionCheck(panel, opt[1], opt[2]):SetPoint("TOPLEFT", 12, y)
 		y = y - 28
 	end

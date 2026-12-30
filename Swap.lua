@@ -165,6 +165,7 @@ local function UpdateCache()
 	local cache = ns.char.cache
 	cache.containers, cache.free, cache.total = containers, free, total
 	cache.time = time()
+	ns.Roster.SaveBank()
 end
 
 local function BankOpened()

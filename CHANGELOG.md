@@ -1,14 +1,8 @@
-# Mahonebank 0.1.0
+# Mahonebank 0.2.0
 
-First release.
-
-- **Drop & Swap window:** queue single stacks for your next bank visit, in a 6-column grid with empty slots that always keeps one free row
-  - Bank Out (top): click a stack in the bank window to take it to your bags
-  - Bank In (bottom): Alt+click a stack in your bags (combined or separate bags) or drag it into the window; queued stacks get a check mark in your bags
-  - Right-click an entry to remove it
-- **Automatic swap** on your bank visit, one move at a time, alternating in and out so a full bank still works. A direction without free space is skipped, stacks that refuse to move are skipped for this visit, and a short summary is shown in chat
-- Options in the Drop & Swap window (collapsible) and in its own settings panel (Esc → Options → AddOns → Mahonebank, `/mbank options`): "Swap automatically", "Always open bank too", "Open with bags" (all default on); "Swap now" button
-- The Drop & Swap window opens and closes with your bags (not at merchants, mailbox, auction house or trade); opened by hand it stays open
-- **Bank window:** cached bank contents of your last visit, per character, with all slots including empty ones and "Free: x / y". It shows one combined grid like Blizzard's bank window: all bank containers in a row, 8 columns, empty slots in place
-- Bag window button, key binding, `/mbank` commands (`bank`, `auto`, `bags`, `options`, `clear`, `reset`, `dump`, `help`)
-- `/mbank dump` prints bank structure, grid size and bag button state for troubleshooting
+- **All your characters:** bags, bank and gold of every character you log in with are remembered
+- **Item tooltips** show each character's stock, split into bank and bags (e.g. *Bank 2, Bags 4*); toggle in the settings panel or with `/mbank tooltip`
+- **Character tabs** on Blizzard's bank window and on the Mahonebank bank view: click a class icon to browse that character's bank or bags, wherever you are
+- **Gold overview** of each character and all characters together (hover the gold line or `/mbank gold`)
+- New commands: `/mbank gold`, `/mbank chars`, `/mbank forget <name>`, `/mbank tooltip`
+- The Mahonebank bank view is a little wider to fit the character view

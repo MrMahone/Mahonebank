@@ -7,6 +7,8 @@ local defaults = {
 	bankWithDrop = true, -- Bankfenster öffnet und schließt mit dem Drop-Fenster
 	openWithBags = true, -- Drop-Fenster öffnet und schließt mit den Taschen
 	showOptions = false, -- Optionen im Drop-Fenster aufgeklappt
+	tooltip = true, -- Item-Tooltip zeigt Bestände aller Chars
+	chars = {}, -- Taschen, Bank und Gold aller Chars, siehe Alts.lua
 }
 
 -- Pro Charakter
@@ -67,7 +69,8 @@ SlashCmdList.MAHONEBANK = function(msg)
 	if not ns.char then
 		return
 	end
-	local cmd = msg:match("^(%S*)"):lower()
+	local cmd, arg = msg:match("^(%S*)%s*(.-)%s*$")
+	cmd = cmd:lower()
 	if cmd == "" then
 		ns.UI.ToggleDrop()
 	elseif cmd == "bank" then
@@ -84,8 +87,18 @@ SlashCmdList.MAHONEBANK = function(msg)
 		ns.Queue.Clear(ns.char.queues)
 		ns.Print(L.CLEARED)
 		ns.UI.Refresh()
+	elseif cmd == "gold" then
+		ns.Roster.PrintGold()
+	elseif cmd == "chars" then
+		ns.Roster.PrintChars()
+	elseif cmd == "forget" then
+		ns.Roster.Forget(arg)
+	elseif cmd == "tooltip" then
+		ns.UI.SetOption("tooltip", not ns.db.tooltip)
+		ns.Print(ns.db.tooltip and L.TOOLTIP_ON or L.TOOLTIP_OFF)
 	elseif cmd == "dump" then
 		ns.Containers.Dump()
+		ns.AltView.Dump()
 	elseif cmd == "reset" then
 		ns.UI.ResetPositions()
 		ns.Print(L.RESET)
@@ -111,5 +124,7 @@ events:SetScript("OnEvent", function(self, _, name)
 	ns.char = MahonebankCharDB
 	ns.UI.Init()
 	ns.Swap.Init()
+	ns.Roster.Init()
+	ns.AltView.Init()
 	self:UnregisterEvent("ADDON_LOADED")
 end)
